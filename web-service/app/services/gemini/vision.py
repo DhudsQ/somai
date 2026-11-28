@@ -80,6 +80,17 @@ def analyze_photo(
         raise VisionError(502, "No pudimos conectar con Gemini. Puedes volver a intentar.") from error
     except errors.APIError as error:
         logger.warning("Gemini vision request failed with status %s", error.code)
+        if error.code == 403:
+            if "free tier is not available for this project" in (error.message or "").casefold():
+                raise VisionError(
+                    503,
+                    "El proyecto de Gemini no tiene acceso al nivel gratuito. "
+                    "Habilita la facturación en Google AI Studio o usa una clave de un "
+                    "proyecto con acceso. Luego puedes volver a analizar la foto guardada.",
+                ) from error
+            raise VisionError(
+                503, "Gemini denegó el acceso. Revisa la clave y los permisos del proyecto."
+            ) from error
         if error.code == 429:
             raise VisionError(429, "Se alcanzó el límite de Gemini. Intenta más tarde.") from error
         raise VisionError(502, "Gemini no pudo procesar la fotografía.") from error

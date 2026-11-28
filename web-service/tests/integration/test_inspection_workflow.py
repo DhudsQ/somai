@@ -6,8 +6,10 @@ from unittest import TestCase
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
+from google.genai.errors import ClientError
 from PIL import Image
 from pwdlib import PasswordHash
+from pydantic import SecretStr
 
 from app.core.config import Settings
 from app.main import create_app
@@ -92,6 +94,37 @@ class InspectionWorkflowTests(TestCase):
             with Image.open(BytesIO(photo.content)) as normalized:
                 self.assertEqual(normalized.size, (20, 10))
                 self.assertFalse(normalized.getexif())
+
+    def test_gemini_access_denial_keeps_photo_available(self) -> None:
+        self.settings.gemini_api_key = SecretStr("test-only-key")
+        self.login(self.client)
+        photo_id = self.upload_photo(self.create_inspection())
+        path = f"/api/photos/{photo_id}"
+
+        for provider_message, expected_detail in (
+            (
+                "The Gemini API free tier is not available for this project.",
+                "no tiene acceso al nivel gratuito",
+            ),
+            ("Permission denied for this API key.", "Revisa la clave y los permisos"),
+        ):
+            with self.subTest(provider_message=provider_message):
+                provider_error = ClientError(
+                    403, {"error": {"status": "PERMISSION_DENIED", "message": provider_message}}
+                )
+                with patch("app.services.gemini.vision.genai.Client") as client:
+                    models = client.return_value.__enter__.return_value.models
+                    models.generate_content.side_effect = provider_error
+                    response = self.client.post(f"{path}/analyze", headers=APP_HEADER)
+
+                self.assertEqual(response.status_code, 503, response.text)
+                self.assertIn(expected_detail, response.json()["detail"])
+                self.assertNotIn(provider_message, response.json()["detail"])
+
+        self.assertEqual(self.client.get(path).status_code, 200)
+        analysis = self.client.get(f"{path}/analysis")
+        self.assertEqual(analysis.status_code, 200)
+        self.assertIsNone(analysis.json())
 
     def test_analysis_retry_and_human_review(self) -> None:
         self.login(self.client)
