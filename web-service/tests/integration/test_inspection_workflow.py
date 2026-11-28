@@ -62,6 +62,15 @@ class InspectionWorkflowTests(TestCase):
         self.assertIsNone(response.json()["description"])
         return response.json()["id"]
 
+    def configure_test_jira(self) -> None:
+        self.settings.jira_site = "team.atlassian.net"
+        self.settings.jira_cloud_id = UUID("00000000-0000-0000-0000-000000000001")
+        self.settings.jira_project_key = "KAN"
+        self.settings.jira_issue_type_id = "10003"
+        self.settings.jira_done_status_id = "10003"
+        self.settings.jira_email = "demo@example.test"
+        self.settings.jira_api_token = SecretStr("test-only-token")
+
     def test_agent_chat_requires_login_and_keeps_conversation_in_that_login(self) -> None:
         path = "/api/chat/messages"
         session = (
@@ -95,6 +104,73 @@ class InspectionWorkflowTests(TestCase):
                 self.login(other)
                 self.assertEqual(other.post(path, data=follow_up, headers=APP_HEADER).status_code, 400)
             self.assertEqual(agent.call_count, 2)
+
+    def test_chat_completes_only_explicit_jira_commands_and_dashboard_shows_done_tickets(self) -> None:
+        self.configure_test_jira()
+        self.assertEqual(self.client.get("/api/dashboard/jira/resolved").status_code, 401)
+        self.login(self.client)
+        path = "/api/chat/messages"
+        done = False
+        writes = []
+
+        def jira(request: httpx.Request) -> httpx.Response:
+            nonlocal done
+            if request.url.path.endswith("/search/jql"):
+                query = json.loads(request.content)
+                jql = query["jql"]
+                if "statusCategory = Done" in jql:
+                    self.assertIn('project = "KAN"', jql)
+                    if not done:
+                        return httpx.Response(200, json={"issues": [], "isLast": True})
+                    self.assertEqual(query.get("reconcileIssues"), [10042])
+                else:
+                    self.assertEqual(jql, 'key = "KAN-42"')
+                return httpx.Response(200, json={"issues": [{
+                    "id": "10042", "key": "KAN-42", "fields": {
+                        "summary": "Revisar el acceso",
+                        "status": {"name": "Finalizado" if done else "Por hacer",
+                                   "statusCategory": {"key": "done" if done else "new"}},
+                    },
+                }], "isLast": True})
+            self.assertTrue(request.url.path.endswith("/issue/KAN-42/transitions"))
+            if request.method == "GET":
+                return httpx.Response(200, json={"transitions": [{
+                    "id": "51", "to": {"id": "10003", "name": "Finalizado", "statusCategory": {"key": "done"}},
+                }]})
+            writes.append(json.loads(request.content))
+            done = True
+            return httpx.Response(204)
+
+        client_type = httpx.Client
+        with (
+            patch("app.services.jira.httpx.Client", side_effect=lambda **kwargs: client_type(
+                transport=httpx.MockTransport(jira), **kwargs
+            )),
+            patch("app.services.gemini.enterprise.ask_agent", return_value=AgentReply("Solo consulta", "session")) as agent,
+        ):
+            initial = self.client.get("/api/dashboard/jira/resolved")
+            self.assertEqual(initial.status_code, 200, initial.text)
+            self.assertEqual(initial.json()["issues"], [])
+            for text in ("No marques KAN-42 como completado", "Marca KAN-42 y KAN-43 como completados",
+                         "¿Está completado KAN-42?", "Ejemplo: marca KAN-42 como completado"):
+                response = self.client.post(path, data={"message": text}, headers=APP_HEADER)
+                self.assertEqual(response.json()["reply"], "Solo consulta")
+            self.assertEqual(agent.call_count, 4)
+            self.assertEqual(writes, [])
+            wrong_project = self.client.post(path, data={"message": "Marca EX-2 como completado"}, headers=APP_HEADER)
+            self.assertEqual(wrong_project.status_code, 422)
+            message = {"message": "¿Puedes marcar el ticket KAN-42 como completado, por favor?"}
+            complete = self.client.post(path, data=message, headers=APP_HEADER)
+            self.assertEqual(complete.status_code, 200, complete.text)
+            self.assertIn("quedó en «Finalizado»", complete.json()["reply"])
+            self.assertEqual(complete.json()["jira_issue"]["url"], "https://team.atlassian.net/browse/KAN-42")
+            repeated = self.client.post(path, data=message, headers=APP_HEADER)
+            self.assertIn("ya estaba", repeated.json()["reply"])
+            self.assertEqual(writes, [{"transition": {"id": "51"}}])
+            resolved = self.client.get("/api/dashboard/jira/resolved").json()
+            self.assertEqual(resolved["issues"], [
+                {"key": "KAN-42", "summary": "Revisar el acceso", "status": "Finalizado"},
+            ])
 
     def test_profile_credentials_persist_and_keep_inspections(self) -> None:
         profile_path = "/api/auth/profile"
@@ -369,13 +445,7 @@ class InspectionWorkflowTests(TestCase):
         self.assertEqual(confirmed.status_code, 200, confirmed.text)
         self.assertEqual(self.client.post(create, headers=APP_HEADER).status_code, 503)
 
-        self.settings.jira_site = "team.atlassian.net"
-        self.settings.jira_cloud_id = UUID("00000000-0000-0000-0000-000000000001")
-        self.settings.jira_project_key = "KAN"
-        self.settings.jira_issue_type_id = "10003"
-        self.settings.jira_done_status_id = "10003"
-        self.settings.jira_email = "demo@example.test"
-        self.settings.jira_api_token = SecretStr("test-only-token")
+        self.configure_test_jira()
         calls = []
 
         def jira(request: httpx.Request) -> httpx.Response:
@@ -431,7 +501,7 @@ class InspectionWorkflowTests(TestCase):
     def test_photo_first_inspection_dispatches_a_clear_high_alert_once(self) -> None:
         self.login(self.client)
         self.settings.alert_dispatch_enabled = True
-        data = {"area_id": "receiving", "description": "Test", "request_id": str(uuid4())}
+        data = {"request_id": str(uuid4())}
         path = "/api/inspections/with-photo"
         invalid = self.client.post(path, data=data, files={"photo": ("bad.jpg", b"bad")}, headers=APP_HEADER)
         self.assertEqual(invalid.status_code, 415)
@@ -442,6 +512,8 @@ class InspectionWorkflowTests(TestCase):
         upload = {"photo": ("evidence.png", image.getvalue(), "image/png")}
         saved = self.client.post(path, data=data, files=upload, headers=APP_HEADER)
         self.assertEqual(saved.status_code, 201, saved.text)
+        self.assertEqual(saved.json()["area_id"], "unclassified")
+        self.assertIsNone(saved.json()["description"])
         resent = self.client.post(path, data=data, files=upload, headers=APP_HEADER)
         self.assertEqual(resent.json(), saved.json())
         photo = saved.json()["photos"][0]["id"]
@@ -457,12 +529,14 @@ class InspectionWorkflowTests(TestCase):
             "suggested_priority": "high", "evidence_quality": "clear", "possible_consequences": [],
         }
         result = VisionResult.model_validate({
-            "image_quality": "adequate", "summary": "Test", "additional_evidence_required": [],
+            "image_quality": "adequate", "work_area_id": "traffic", "summary": "Test", "additional_evidence_required": [],
             "limitations": [], "hazards": [hazard, {**hazard, "title": "Unclear", "evidence_quality": "ambiguous"}],
         })
         with patch("app.services.gemini.vision.analyze_photo", return_value=result):
             analysis = self.client.post(f"/api/photos/{photo}/analyze", headers=APP_HEADER)
         self.assertEqual(analysis.status_code, 200, analysis.text)
+        self.assertEqual(analysis.json()["area_id"], "traffic")
+        self.assertEqual(self.client.get(f"/api/inspections/{data['request_id']}").json()["area_id"], "traffic")
         self.assertEqual(sorted(len(f["alert_deliveries"]) for f in analysis.json()["findings"]), [0, 2])
 
         with (
@@ -474,9 +548,25 @@ class InspectionWorkflowTests(TestCase):
             jira.assert_called_once()
             gmail.assert_called_once()
             self.assertEqual(gmail.call_args.args[1].recipient, "alerts@example.test")
+            self.assertIn("Zonas de tránsito", gmail.call_args.args[3])
         refreshed = self.client.get(f"/api/photos/{photo}/analysis").json()
         deliveries = [d for f in refreshed["findings"] for d in f["alert_deliveries"]]
         self.assertCountEqual(deliveries, [{"channel": "jira", "state": "SENT"}, {"channel": "gmail", "state": "SENT"}])
+
+    def test_photo_without_risks_has_a_short_summary_and_no_alerts(self) -> None:
+        self.login(self.client)
+        self.settings.alert_dispatch_enabled = True
+        photo = self.upload_photo(self.create_inspection())
+        result = VisionResult(
+            image_quality="adequate", work_area_id="storage", summary="Long description of the photo.",
+            hazards=[], additional_evidence_required=[], limitations=[],
+        )
+        with patch("app.services.gemini.vision.analyze_photo", return_value=result):
+            response = self.client.post(f"/api/photos/{photo}/analyze", headers=APP_HEADER)
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()["result"]["summary"], "No se detectaron riesgos visibles.")
+        self.assertEqual(response.json()["findings"], [])
+        self.assertEqual(response.json()["area_id"], "receiving")
 
     def test_dashboard_counts_detections_and_measures_approved_closure(self) -> None:
         self.assertEqual(self.client.get("/api/dashboard/alerts").status_code, 401)

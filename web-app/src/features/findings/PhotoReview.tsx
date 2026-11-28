@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { usePreferences } from "../../app/preferences";
 import { errorMessage, request } from "../../services/api";
 import type { Photo } from "../inspections/types";
@@ -12,27 +13,32 @@ const danger = {
   unknown: { label: "dangerUnknown", line: "#c8d5ec", fill: "rgb(120 142 177 / 34%)" },
 } as const;
 
-const deliveryLabels = {
-  PENDING: "alertPending", SENDING: "alertSending", SENT: "alertSent", FAILED: "alertFailed",
-  NEEDS_SETUP: "alertNeedsSetup", WAITING_CONTACTS: "alertNeedsContacts",
-  UNCERTAIN: "alertUncertain", SKIPPED: "alertSkipped",
-} as const;
-
 interface PhotoReviewProps {
   photo: Photo;
   photos: Photo[];
   analyzeOnLoad: boolean;
+  onAreaDetected: (areaId: string) => void;
 }
 
-export function PhotoReview({ photo, photos, analyzeOnLoad }: PhotoReviewProps) {
+interface MarkerTooltip {
+  findingId: string;
+  x: number;
+  y: number;
+  fromPointer: boolean;
+}
+
+export function PhotoReview({ photo, photos, analyzeOnLoad, onAreaDetected }: PhotoReviewProps) {
   const { t } = usePreferences();
   const [analysis, setAnalysis] = useState<PhotoAnalysis | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [pointedId, setPointedId] = useState<string | null>(null);
+  const [tooltip, setTooltip] = useState<MarkerTooltip | null>(null);
   const [showBoxes, setShowBoxes] = useState(true);
   const [loading, setLoading] = useState(true);
   const [analyzing, setAnalyzing] = useState(false);
   const [error, setError] = useState("");
+  const tooltipId = useId();
+  const tooltipElement = useRef<HTMLDivElement>(null);
+  const dismissedMarker = useRef<string | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -56,6 +62,11 @@ export function PhotoReview({ photo, photos, analyzeOnLoad }: PhotoReviewProps) 
       });
     return () => controller.abort();
   }, [photo.id, analyzeOnLoad]);
+
+  const areaId = analysis?.area_id;
+  useEffect(() => {
+    if (areaId) onAreaDetected(areaId);
+  }, [areaId, onAreaDetected]);
 
   const dispatching = analysis?.findings.some((finding) => finding.alert_deliveries.some(
     (delivery) => delivery.state === "PENDING" || delivery.state === "SENDING",
@@ -111,19 +122,61 @@ export function PhotoReview({ photo, photos, analyzeOnLoad }: PhotoReviewProps) 
   }
 
   const selected = analysis?.findings.find((item) => item.id === selectedId);
+  const noVisibleRisks = analysis?.result.image_quality === "adequate" && analysis.result.hazards.length === 0;
   const boxes = (analysis?.findings ?? []).flatMap((item) => {
     const details = item.review ?? item.suggestion;
-    return item.status !== "DISMISSED" && details.box_2d ? [{ item, details, box: details.box_2d }] : [];
-  });
-  const pointed = boxes.find(({ item }) => item.id === pointedId)
-    ?? boxes.find(({ item }) => item.id === selectedId);
-  const levels = [...new Set(boxes.map(({ item }) => item.suggestion.suggested_priority))];
-  const deliveries = new Map<string, number>();
-  for (const delivery of selected?.alert_deliveries ?? []) {
-    const service = delivery.channel === "jira" ? "Jira" : "Gmail";
-    const label = `${service} · ${t(deliveryLabels[delivery.state])}`;
-    deliveries.set(label, (deliveries.get(label) ?? 0) + 1);
+    const box = details.box_2d;
+    if (item.status === "DISMISSED" || !box) return [];
+    return [{ item, details, box, area: (box[2] - box[0]) * (box[3] - box[1]) }];
+  }).sort((left, right) => right.area - left.area);
+  const pointed = showBoxes ? boxes.find(({ item }) => item.id === tooltip?.findingId) : undefined;
+  const tooltipMarkerId = pointed?.item.id;
+  useLayoutEffect(() => {
+    const element = tooltipElement.current;
+    if (!element || !tooltip) return;
+    const gap = 12;
+    const { width, height } = element.getBoundingClientRect();
+    const above = tooltip.y - height - gap;
+    element.style.left = `${Math.max(gap, Math.min(tooltip.x - width / 2, window.innerWidth - width - gap))}px`;
+    element.style.top = `${Math.max(gap, Math.min(
+      above >= gap ? above : tooltip.y + gap, window.innerHeight - height - gap,
+    ))}px`;
+  }, [pointed?.details, tooltip]);
+
+  useEffect(() => {
+    if (!tooltipMarkerId) return;
+    function dismiss() {
+      setTooltip(null);
+    }
+    function escape(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        dismissedMarker.current = tooltipMarkerId ?? null;
+        dismiss();
+      }
+    }
+    function dismissOutside(event: PointerEvent) {
+      if (!(event.target instanceof Element) || !event.target.closest("[data-finding-marker]")) dismiss();
+    }
+    window.addEventListener("keydown", escape);
+    window.addEventListener("pointerdown", dismissOutside);
+    window.addEventListener("resize", dismiss);
+    window.addEventListener("scroll", dismiss, true);
+    return () => {
+      window.removeEventListener("keydown", escape);
+      window.removeEventListener("pointerdown", dismissOutside);
+      window.removeEventListener("resize", dismiss);
+      window.removeEventListener("scroll", dismiss, true);
+    };
+  }, [tooltipMarkerId]);
+
+  function showAtMarker(findingId: string, marker: HTMLButtonElement) {
+    const rect = marker.getBoundingClientRect();
+    setTooltip((current) => current?.findingId === findingId ? current : {
+      findingId, x: rect.left + rect.width / 2, y: rect.top, fromPointer: false,
+    });
   }
+
+  const levels = [...new Set(boxes.map(({ item }) => item.suggestion.suggested_priority))];
 
   return (
     <div className="space-y-4">
@@ -141,19 +194,37 @@ export function PhotoReview({ photo, photos, analyzeOnLoad }: PhotoReviewProps) 
           return (
             <button
               aria-label={`${details.title} · ${t(level.label)}`}
+              aria-describedby={item.id === pointed?.item.id ? tooltipId : undefined}
               aria-pressed={item.id === selectedId}
               className="absolute cursor-pointer rounded-sm border-2 focus-visible:outline-white"
+              data-finding-marker
               key={item.id}
-              onBlur={() => setPointedId(null)}
-              onClick={() => setSelectedId(item.id)}
-              onFocus={() => setPointedId(item.id)}
-              onPointerEnter={() => setPointedId(item.id)}
-              onPointerLeave={() => setPointedId(null)}
+              onBlur={() => setTooltip((current) => current?.findingId === item.id && !current.fromPointer ? null : current)}
+              onClick={(event) => {
+                setSelectedId(item.id);
+                showAtMarker(item.id, event.currentTarget);
+              }}
+              onFocus={(event) => showAtMarker(item.id, event.currentTarget)}
+              onPointerEnter={(event) => {
+                if (event.pointerType !== "touch") {
+                  dismissedMarker.current = null;
+                  setTooltip({ findingId: item.id, x: event.clientX, y: event.clientY, fromPointer: true });
+                }
+              }}
+              onPointerMove={(event) => {
+                const { clientX: x, clientY: y, pointerType } = event;
+                if (pointerType !== "touch" && dismissedMarker.current !== item.id) {
+                  setTooltip({ findingId: item.id, x, y, fromPointer: true });
+                }
+              }}
+              onPointerLeave={() => {
+                setTooltip((current) => current?.findingId === item.id && current.fromPointer ? null : current);
+              }}
               style={{
                 top: `${ymin / 10}%`, left: `${xmin / 10}%`,
                 width: `${(xmax - xmin) / 10}%`, height: `${(ymax - ymin) / 10}%`,
                 backgroundColor: level.fill, borderColor: level.line,
-                boxShadow: item.id === pointed?.item.id
+                boxShadow: item.id === (pointed?.item.id ?? selectedId)
                   ? "0 0 0 2px #101828, inset 0 0 0 1px #fff"
                   : "0 0 0 1px #101828",
               }}
@@ -162,11 +233,29 @@ export function PhotoReview({ photo, photos, analyzeOnLoad }: PhotoReviewProps) 
           );
         })}
       </div>
+      {pointed && createPortal(
+        <div
+          aria-live="polite"
+          className="pointer-events-none fixed z-50 max-h-[calc(100dvh-1.5rem)] w-[min(19rem,calc(100vw-1.5rem))] overflow-hidden rounded-lg border border-line border-l-4 bg-surface p-3 text-sm text-ink wrap-anywhere shadow-lg"
+          id={tooltipId}
+          ref={tooltipElement}
+          role="tooltip"
+          style={{ borderLeftColor: danger[pointed.item.suggestion.suggested_priority].line }}
+        >
+          <p className="font-semibold">{pointed.details.title} · {t(danger[pointed.item.suggestion.suggested_priority].label)}</p>
+          <p className="mt-1">{pointed.details.observation}</p>
+          <p className="mt-1 text-muted">{pointed.details.inference}</p>
+        </div>,
+        document.body,
+      )}
       {boxes.length > 0 && (
         <div className="space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
             <label className="flex items-center gap-2">
-              <input checked={showBoxes} onChange={(event) => setShowBoxes(event.target.checked)} type="checkbox" />
+              <input checked={showBoxes} onChange={(event) => {
+                setTooltip(null);
+                setShowBoxes(event.target.checked);
+              }} type="checkbox" />
               {t("showBoxes")}
             </label>
             {showBoxes && <ul className="flex flex-wrap gap-x-4 gap-y-1">
@@ -178,18 +267,6 @@ export function PhotoReview({ photo, photos, analyzeOnLoad }: PhotoReviewProps) 
               ))}
             </ul>}
           </div>
-          {showBoxes && (
-            <div aria-live="polite" className="min-h-24 rounded-lg border-l-4 bg-canvas p-3 text-sm"
-              style={{ borderColor: pointed && danger[pointed.item.suggestion.suggested_priority].line }}>
-              {pointed ? (
-                <>
-                  <p className="font-semibold">{pointed.details.title} · {t(danger[pointed.item.suggestion.suggested_priority].label)}</p>
-                  <p className="mt-1">{pointed.details.observation}</p>
-                  <p className="mt-1 text-muted">{pointed.details.inference}</p>
-                </>
-              ) : <p className="text-muted">{t("exploreFindingMarkers")}</p>}
-            </div>
-          )}
         </div>
       )}
       {error && <p className="error-message" role="alert">{error}</p>}
@@ -202,7 +279,11 @@ export function PhotoReview({ photo, photos, analyzeOnLoad }: PhotoReviewProps) 
       {analysis && (
         <section className="space-y-3">
           <h3 className="text-lg font-bold">{t("preliminaryAnalysis")}</h3>
-          <p className="text-sm">{analysis.result.summary}</p>
+          {noVisibleRisks ? (
+            <p className="text-sm" role="status">{t("noVisibleFindings")}</p>
+          ) : (
+            <p className="text-sm">{analysis.result.summary}</p>
+          )}
           <details className="rounded-lg border border-line p-3 text-sm">
             <summary className="cursor-pointer font-semibold">{t("viewAnalysisJson")}</summary>
             <pre className="mt-2 max-h-80 overflow-auto rounded bg-canvas p-3 text-xs">{JSON.stringify(analysis.result, null, 2)}</pre>
@@ -210,7 +291,7 @@ export function PhotoReview({ photo, photos, analyzeOnLoad }: PhotoReviewProps) 
           {analysis.result.image_quality === "insufficient" && (
             <p className="rounded-lg bg-warning-soft p-3 text-sm text-warning">{t("insufficientImage")}</p>
           )}
-          {analysis.result.additional_evidence_required.length > 0 && (
+          {!noVisibleRisks && analysis.result.additional_evidence_required.length > 0 && (
             <div className="text-sm">
               <p className="font-semibold">{t("additionalEvidence")}</p>
               <ul className="list-disc pl-5">
@@ -218,7 +299,7 @@ export function PhotoReview({ photo, photos, analyzeOnLoad }: PhotoReviewProps) 
               </ul>
             </div>
           )}
-          {analysis.result.limitations.length > 0 && (
+          {!noVisibleRisks && analysis.result.limitations.length > 0 && (
             <div className="text-sm">
               <p className="font-semibold">{t("limitations")}</p>
               <ul className="list-disc pl-5">
@@ -226,9 +307,7 @@ export function PhotoReview({ photo, photos, analyzeOnLoad }: PhotoReviewProps) 
               </ul>
             </div>
           )}
-          {analysis.findings.length === 0 ? (
-            <p className="text-sm text-muted">{t("noVisibleFindings")}</p>
-          ) : (
+          {analysis.findings.length > 0 && (
             <label className="field">
               {t("findingToReview")}
               <select value={selectedId ?? ""} onChange={(event) => setSelectedId(event.target.value)}>
@@ -237,21 +316,6 @@ export function PhotoReview({ photo, photos, analyzeOnLoad }: PhotoReviewProps) 
                 ))}
               </select>
             </label>
-          )}
-          {deliveries.size > 0 && (
-            <div className="space-y-2 rounded-lg border border-line p-3 text-sm" aria-live="polite">
-              <h4 className="font-semibold">{t("automaticAlert")}</h4>
-              <ul className="flex flex-wrap gap-2">
-                {[...deliveries].map(([label, count]) => (
-                  <li className="rounded bg-canvas px-3 py-1" key={label}>{label}{count > 1 ? ` ×${count}` : ""}</li>
-                ))}
-              </ul>
-              {selected?.status === "DRAFT" && selected.jira_issue?.issue_key && (
-                <a className="font-semibold text-accent underline"
-                  href={`https://${selected.jira_issue.site}/browse/${selected.jira_issue.issue_key}`}
-                  rel="noreferrer" target="_blank">{selected.jira_issue.issue_key}</a>
-              )}
-            </div>
           )}
           {selected && (
             <FindingReview key={selected.id} finding={selected} photo={photo} photos={photos} onReview={replaceFinding} />

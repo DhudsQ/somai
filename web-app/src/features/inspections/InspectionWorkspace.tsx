@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { usePreferences } from "../../app/preferences";
 import { errorMessage, request } from "../../services/api";
@@ -20,7 +20,7 @@ export function InspectionWorkspace() {
   const [loadVersion, setLoadVersion] = useState(0);
   const history = useRef<HTMLDialogElement>(null);
   const resultSection = useRef<HTMLDivElement>(null);
-  const lastSubmission = useRef<{ id: string; photo: File; area: string; description: string }>(null);
+  const lastSubmission = useRef<{ id: string; photo: File }>(null);
   const inspectionDate = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" });
 
   useEffect(() => {
@@ -63,17 +63,19 @@ export function InspectionWorkspace() {
     setSaveError("");
   }
 
+  const updateArea = useCallback((inspectionId: string, areaId: string) => {
+    setInspections((items) => items.map((item) => item.id === inspectionId && item.area_id !== areaId
+      ? { ...item, area_id: areaId }
+      : item));
+  }, []);
+
   async function saveInspection(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!photo || saving) return;
-    const form = event.currentTarget;
-    const values = new FormData(form);
-    const area = String(values.get("area_id") ?? "");
-    const description = String(values.get("description") ?? "").trim();
+    const values = new FormData();
     const previous = lastSubmission.current;
-    const id = previous?.photo === photo && previous.area === area && previous.description === description
-      ? previous.id : crypto.randomUUID();
-    lastSubmission.current = { id, photo, area, description };
+    const id = previous?.photo === photo ? previous.id : crypto.randomUUID();
+    lastSubmission.current = { id, photo };
     values.set("request_id", id);
     values.set("photo", photo);
     setSaving(true);
@@ -88,7 +90,6 @@ export function InspectionWorkspace() {
       setActiveId(inspection.id);
       lastSubmission.current = null;
       setPhoto(null);
-      form.reset();
     } catch (error) {
       setSaveError(errorMessage(error));
     } finally {
@@ -140,17 +141,7 @@ export function InspectionWorkspace() {
             )}
             <PhotoPicker disabled={saving} onPick={pickPhoto} />
           </div>
-          <label className="field">
-            {t("workArea")}
-            <select name="area_id" required defaultValue="">
-              <option value="" disabled>{t("selectArea")}</option>
-              {catalog.areas.map((area) => <option key={area.id} value={area.id}>{area.name}</option>)}
-            </select>
-          </label>
-          <label className="field">
-            {t("optionalDescription")}
-            <textarea name="description" rows={3} maxLength={1000} />
-          </label>
+          <p className="text-sm text-muted">{t("detectWorkArea")}</p>
         </fieldset>
         {saveError && <p className="error-message" role="alert">{saveError}</p>}
         <button className="button button-primary justify-self-start" disabled={!photo || saving} type="submit">
@@ -181,7 +172,9 @@ export function InspectionWorkspace() {
                     type="button"
                   >
                     <span className="block text-sm font-semibold">
-                      {catalog.areas.find((area) => area.id === item.area_id)?.name ?? item.area_id}
+                      {item.area_id === "unclassified"
+                        ? t("unclassifiedArea")
+                        : catalog.areas.find((area) => area.id === item.area_id)?.name ?? item.area_id}
                     </span>
                     <time className="text-xs text-muted" dateTime={item.inspected_on}>{inspectionDate.format(new Date(item.inspected_on))}</time>
                   </button>
@@ -194,6 +187,8 @@ export function InspectionWorkspace() {
           <InspectionEvidence
             inspectionId={activeId}
             initialDetail={newInspection?.id === activeId ? newInspection : undefined}
+            areas={catalog.areas}
+            onAreaDetected={updateArea}
             key={activeId}
           />
         </div>

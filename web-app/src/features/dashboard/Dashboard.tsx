@@ -1,5 +1,6 @@
 import { usePreferences } from "../../app/preferences";
 import { AlertTrends } from "./AlertTrends";
+import { JiraResolvedTickets } from "./JiraResolvedTickets";
 import { RecentEvidence } from "./RecentEvidence";
 
 interface DashboardProps {
@@ -20,7 +21,10 @@ export function Dashboard({ firstName, onOpenInspections }: DashboardProps) {
       </div>
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <AlertTrends />
-        <RecentEvidence />
+        <div className="grid min-w-0 gap-4">
+          <JiraResolvedTickets />
+          <RecentEvidence />
+        </div>
       </div>
       <div className="panel flex flex-wrap items-center justify-between gap-3 bg-accent-soft">
         <h2 className="text-lg font-bold">{t("inspections")}</h2>

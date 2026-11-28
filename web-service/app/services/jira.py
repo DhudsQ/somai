@@ -1,4 +1,5 @@
 import re
+from dataclasses import dataclass
 from uuid import UUID
 
 import httpx
@@ -16,6 +17,13 @@ class JiraError(Exception):
         super().__init__(message)
         self.status = status
         self.rejected = rejected
+
+
+@dataclass(frozen=True)
+class JiraCompletion:
+    status: str
+    already_done: bool
+    issue_id: int | None
 
 
 class JiraClient:
@@ -76,6 +84,42 @@ class JiraClient:
             raise JiraError("Jira devolvió una respuesta inesperada.")
         return key
 
+    def activity_snapshot(self, question: str) -> dict:
+        snapshot: dict = {"project": self.project}
+        keys = list(dict.fromkeys(re.findall(rf"\b{re.escape(self.project)}-[0-9]+\b", question.upper())))[:10]
+        if keys:
+            snapshot["requested_keys"] = keys
+        snapshot["pending"] = self.activities(resolved=False, keys=keys)
+        snapshot["resolved"] = self.activities(resolved=True, keys=keys)
+        return snapshot
+
+    def activities(
+        self, *, resolved: bool, keys: list[str] | None = None, reconcile_ids: list[int] | None = None,
+    ) -> dict:
+        scope = f'project = "{self.project}"'
+        if keys:
+            validated = [self._issue_key({"key": key}) for key in keys]
+            scope += f" AND key in ({', '.join(validated)})"
+        operator = "=" if resolved else "!="
+        query = {
+            "jql": f"{scope} AND statusCategory {operator} Done ORDER BY updated DESC",
+            "fields": ["summary", "status", "updated"],
+            "maxResults": 25,
+        }
+        if reconcile_ids:
+            query["reconcileIssues"] = reconcile_ids
+        result = self._request("POST", "search/jql", json=query)
+        items = []
+        for issue in result.get("issues", []):
+            fields = issue.get("fields", {})
+            items.append({
+                "key": self._issue_key(issue),
+                "summary": fields.get("summary"),
+                "status": fields.get("status", {}).get("name"),
+                "updated": fields.get("updated"),
+            })
+        return {"issues": items, "partial": bool(result.get("nextPageToken")) or result.get("isLast") is False}
+
     def create(self, finding_id: UUID, details: HazardDetails) -> str:
         paragraphs = (
             f"Observación: {details.observation}",
@@ -108,17 +152,21 @@ class JiraClient:
             raise JiraError("Jira aún no confirmó la creación del ticket. Vuelve a verificar.", 409)
         return self._issue_key(issues[0])
 
-    def complete(self, key: str) -> None:
+    def complete(self, key: str) -> JiraCompletion:
         key = self._issue_key({"key": key})
         results = self._request("POST", "search/jql", json={
             "jql": f'key = "{key}"',
             "fields": ["status"],
             "maxResults": 1,
         }).get("issues", [])
-        issue = results[0] if results else {}
+        if not results:
+            raise JiraError("No encontramos ese ticket en el proyecto Jira.", 404)
+        issue = results[0]
+        raw_id = str(issue.get("id", ""))
+        issue_id = int(raw_id) if raw_id.isascii() and raw_id.isdecimal() else None
         status = issue.get("fields", {}).get("status", {})
         if status.get("statusCategory", {}).get("key") == "done":
-            return
+            return JiraCompletion(status.get("name") or "Finalizado", already_done=True, issue_id=issue_id)
         data = self._request("GET", f"issue/{key}/transitions")
         for transition in data.get("transitions", []):
             target = transition.get("to", {})
@@ -129,7 +177,7 @@ class JiraClient:
                 and transition.get("id")
             ):
                 self._request("POST", f"issue/{key}/transitions", json={"transition": {"id": transition["id"]}})
-                return
+                return JiraCompletion(target.get("name") or "Finalizado", already_done=False, issue_id=issue_id)
         raise JiraError("El flujo de Jira no ofrece una transición a Finalizado.", 409)
 
 

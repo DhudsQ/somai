@@ -1,6 +1,6 @@
 from datetime import UTC, date, datetime, time, timedelta
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException, Request
 from sqlalchemy import DateTime, func, select, type_coerce
 
 from app.core.clock import LIMA
@@ -14,7 +14,8 @@ from app.models.inspection import (
     VisionAnalysis,
     WorkArea,
 )
-from app.schemas.dashboard import AlertBucket, AlertPeriod, AlertSummary, RecentPhoto
+from app.schemas.dashboard import AlertBucket, AlertPeriod, AlertSummary, JiraResolvedRead, RecentPhoto
+from app.services.jira import JiraClient, JiraError
 
 router = APIRouter(prefix="/dashboard", tags=["Dashboard"])
 
@@ -83,6 +84,22 @@ def alert_summary(
             round(sum(resolution_totals.values()) / resolved_count) if resolved_count else None
         ),
         buckets=list(buckets.values()),
+    )
+
+
+@router.get("/jira/resolved")
+def resolved_tickets(request: Request, _: CurrentUser, session: DatabaseSession) -> JiraResolvedRead:
+    session.rollback()
+    try:
+        jira = JiraClient(request.app.state.settings)
+        with jira.client:
+            activities = jira.activities(
+                resolved=True, reconcile_ids=request.session.get("recently_completed_jira_ids"),
+            )
+    except JiraError as error:
+        raise HTTPException(error.status, str(error)) from error
+    return JiraResolvedRead(
+        site=jira.site, project=jira.project, issues=activities["issues"], partial=activities["partial"],
     )
 
 

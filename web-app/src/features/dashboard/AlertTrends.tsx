@@ -106,14 +106,10 @@ export function AlertTrends() {
           <p className="text-xs font-medium text-muted">
             {fullDate.formatRange(new Date(summary.start), new Date(summary.end))}
           </p>
-          <dl className="grid gap-2 min-[420px]:grid-cols-3">
+          <dl className="grid gap-2 min-[420px]:grid-cols-2">
             <div className="rounded-lg bg-accent-soft px-3 py-2">
               <dt className="text-xs font-semibold text-ink">{t("alerts")}</dt>
               <dd className="text-lg font-bold tabular-nums">{summary.alerts}</dd>
-            </div>
-            <div className="rounded-lg bg-positive-soft px-3 py-2">
-              <dt className="text-xs font-semibold text-ink">{t("resolved")}</dt>
-              <dd className="text-lg font-bold tabular-nums">{summary.resolved}</dd>
             </div>
             <div className="rounded-lg bg-subtle px-3 py-2">
               <dt className="text-xs font-semibold text-ink">{t("averageTime")}</dt>

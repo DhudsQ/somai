@@ -3,6 +3,8 @@ from uuid import UUID
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
+from app.db.demo import UNCLASSIFIED_AREA_ID
+
 Category = Literal[
     "FIRE", "ELECTRICAL", "MECHANICAL", "ERGONOMIC", "STORAGE",
     "CHEMICAL", "PPE", "HOUSEKEEPING", "OTHER",
@@ -44,6 +46,7 @@ class VisionResult(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     image_quality: Literal["adequate", "insufficient"]
+    work_area_id: Literal["receiving", "storage", "dispatch", "traffic", "unclassified"] = UNCLASSIFIED_AREA_ID
     summary: ShortText
     hazards: list[HazardSuggestion] = Field(max_length=6)
     additional_evidence_required: list[ShortText] = Field(max_length=4)
@@ -107,5 +110,6 @@ class FindingRead(BaseModel):
 
 class AnalysisRead(BaseModel):
     model: str
+    area_id: str
     result: VisionResult
     findings: list[FindingRead]

@@ -3,14 +3,18 @@ import type { FormEvent } from "react";
 import { usePreferences } from "../../app/preferences";
 import { errorMessage, request } from "../../services/api";
 
+const examples = ["chatPendingActivities", "chatResolvedActivities", "chatExample"] as const;
+
 interface ChatTurn {
   message: string;
   reply: string;
+  jiraIssue?: { key: string; url: string } | null;
 }
 
 interface ChatResponse {
   reply: string;
   conversation_token: string;
+  jira_issue?: ChatTurn["jiraIssue"];
 }
 
 export function AgentChat({ onOpenInspections }: { onOpenInspections: () => void }) {
@@ -52,6 +56,7 @@ export function AgentChat({ onOpenInspections }: { onOpenInspections: () => void
       setTurns((previous) => [...previous, {
         message: text,
         reply: response.reply,
+        jiraIssue: response.jira_issue,
       }]);
       setConversation(response.conversation_token);
       setMessage("");
@@ -95,17 +100,22 @@ export function AgentChat({ onOpenInspections }: { onOpenInspections: () => void
           {!turns.length && (
             <div className="my-auto grid justify-items-start gap-3">
               <p className="text-sm text-muted">{t("chatIntro")}</p>
-              <button
-                className="button text-left"
-                disabled={busy}
-                onClick={() => {
-                  setMessage(t("chatExample"));
-                  input.current?.focus();
-                }}
-                type="button"
-              >
-                {t("chatExample")}
-              </button>
+              <div className="flex flex-wrap gap-2">
+                {examples.map((example) => (
+                  <button
+                    className="button text-left"
+                    disabled={busy}
+                    key={example}
+                    onClick={() => {
+                      setMessage(t(example));
+                      input.current?.focus();
+                    }}
+                    type="button"
+                  >
+                    {t(example)}
+                  </button>
+                ))}
+              </div>
             </div>
           )}
           {turns.map((turn, index) => (
@@ -117,6 +127,12 @@ export function AgentChat({ onOpenInspections }: { onOpenInspections: () => void
               <div className="w-fit max-w-[95%] rounded-xl bg-subtle px-4 py-3 text-sm wrap-anywhere">
                 <p className="mb-2 text-xs font-semibold text-muted">{t("chatAgentName")}</p>
                 <p className="leading-relaxed whitespace-pre-wrap">{turn.reply}</p>
+                {turn.jiraIssue && (
+                  <a className="mt-2 inline-block font-semibold text-accent underline"
+                    href={turn.jiraIssue.url} target="_blank" rel="noreferrer">
+                    {t("openJiraTicket", { key: turn.jiraIssue.key })}
+                  </a>
+                )}
               </div>
             </div>
           ))}

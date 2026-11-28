@@ -47,6 +47,7 @@ ENGLISH_DETAILS = {
     "Cierra el hallazgo con evidencia y vincula su ticket de Jira.": "Close the finding with evidence and link its Jira ticket.",
     "Falta configurar la escritura de Jira en el servidor.": "Set up Jira write access on the server.",
     "El ticket pertenece a otro proyecto de Jira.": "This ticket belongs to a different Jira project.",
+    "No encontramos ese ticket en el proyecto Jira.": "We couldn't find that ticket in the Jira project.",
     "Jira no respondió. Intenta de nuevo.": "Jira did not respond. Try again.",
     "Jira devolvió una respuesta inesperada.": "Jira returned an unexpected response.",
     "Jira denegó el acceso. Revisa el token y los permisos del proyecto.": "Jira denied access. Check the token and project permissions.",

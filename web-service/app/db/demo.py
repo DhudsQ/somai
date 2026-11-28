@@ -9,6 +9,7 @@ DEMO_COMPANY = "Demo Logistics SAC"
 DEMO_SITE = "Almacén Central"
 DEMO_REGION = "Lima"
 DEMO_ACTIVITY = "Almacenamiento y logística"
+UNCLASSIFIED_AREA_ID = "unclassified"
 
 
 def seed_demo_account(engine: Engine, settings: Settings) -> None:
@@ -34,6 +35,7 @@ def seed_demo_areas(engine: Engine) -> None:
         {"id": "storage", "name": "Almacenamiento"},
         {"id": "dispatch", "name": "Despacho"},
         {"id": "traffic", "name": "Zonas de tránsito"},
+        {"id": UNCLASSIFIED_AREA_ID, "name": "Área no identificada"},
     ]
     with engine.begin() as connection:
         connection.execute(insert(WorkArea).values(areas).on_conflict_do_nothing())

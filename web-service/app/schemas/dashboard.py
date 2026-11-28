@@ -26,3 +26,16 @@ class AlertSummary(BaseModel):
 
 class RecentPhoto(PhotoRead):
     area_name: str
+
+
+class JiraActivityRead(BaseModel):
+    key: str
+    summary: str | None
+    status: str | None
+
+
+class JiraResolvedRead(BaseModel):
+    site: str
+    project: str
+    issues: list[JiraActivityRead]
+    partial: bool

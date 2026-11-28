@@ -3,12 +3,12 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import FileResponse
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.orm import selectinload
 
 from app.core.security import CurrentUser, require_app_request
-from app.db.demo import DEMO_ACTIVITY, DEMO_REGION
+from app.db.demo import DEMO_ACTIVITY, DEMO_REGION, UNCLASSIFIED_AREA_ID
 from app.db.session import DatabaseSession
 from app.models.inspection import Finding, Inspection, Photo, VisionAnalysis, WorkArea
 from app.schemas.vision import AnalysisRead, FindingRead, VisionResult
@@ -41,7 +41,7 @@ def image_file(request: Request, photo_id: UUID) -> Path:
 
 
 def read_stored_analysis(
-    session: DatabaseSession, analysis: VisionAnalysis
+    session: DatabaseSession, analysis: VisionAnalysis, area_id: str
 ) -> AnalysisRead:
     findings = session.scalars(
         select(Finding)
@@ -51,6 +51,7 @@ def read_stored_analysis(
     ).all()
     return AnalysisRead(
         model=analysis.model,
+        area_id=area_id,
         result=VisionResult.model_validate(analysis.result),
         findings=[FindingRead.model_validate(finding) for finding in findings],
     )
@@ -72,9 +73,9 @@ def read_photo(
 def read_analysis(
     photo_id: UUID, session: DatabaseSession, user: CurrentUser
 ) -> AnalysisRead | None:
-    get_photo_context(session, photo_id, user)
+    inspection, _ = get_photo_context(session, photo_id, user)
     analysis = session.get(VisionAnalysis, photo_id)
-    return read_stored_analysis(session, analysis) if analysis else None
+    return read_stored_analysis(session, analysis, inspection.area_id) if analysis else None
 
 
 @router.post("/{photo_id}/analyze", dependencies=[Depends(require_app_request)])
@@ -84,12 +85,12 @@ def analyze_photo(
     inspection, area = get_photo_context(session, photo_id, user)
     analysis = session.get(VisionAnalysis, photo_id)
     if analysis is not None:
-        return read_stored_analysis(session, analysis)
+        return read_stored_analysis(session, analysis, inspection.area_id)
 
-    context = (
-        f"Work area: {area.name}\nRegion: {DEMO_REGION}\nActivity: {DEMO_ACTIVITY}\n"
-        f"Specialist notes: {inspection.description or ''}"
-    )
+    inspection_id = inspection.id
+    context = f"Region: {DEMO_REGION}\nActivity: {DEMO_ACTIVITY}"
+    if area.id != UNCLASSIFIED_AREA_ID:
+        context += f"\nPreviously registered area: {area.name}"
     # Release the read transaction before waiting on the external provider.
     session.rollback()
     settings = request.app.state.settings
@@ -103,6 +104,8 @@ def analyze_photo(
     else:
         result = vision.analyze_photo(settings, image, context)
         model = settings.gemini_model
+    if result.image_quality == "adequate" and not result.hazards:
+        result.summary = "No se detectaron riesgos visibles."
 
     # Claim the result and create its drafts atomically, even after concurrent retries.
     claimed_photo = session.scalar(
@@ -112,6 +115,10 @@ def analyze_photo(
         .returning(VisionAnalysis.photo_id)
     )
     if claimed_photo is not None:
+        if result.work_area_id != UNCLASSIFIED_AREA_ID:
+            session.execute(update(Inspection).where(
+                Inspection.id == inspection_id, Inspection.area_id == UNCLASSIFIED_AREA_ID,
+            ).values(area_id=result.work_area_id))
         for hazard in result.hazards:
             finding = Finding(photo_id=photo_id, suggestion=hazard.model_dump(mode="json"))
             if settings.alert_dispatch_enabled:
@@ -119,4 +126,5 @@ def analyze_photo(
             session.add(finding)
     session.commit()
     analysis = session.get_one(VisionAnalysis, photo_id)
-    return read_stored_analysis(session, analysis)
+    current_area_id = session.get_one(Inspection, inspection_id, populate_existing=True).area_id
+    return read_stored_analysis(session, analysis, current_area_id)

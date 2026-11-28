@@ -1,16 +1,18 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { usePreferences } from "../../app/preferences";
 import { errorMessage, request } from "../../services/api";
 import { PhotoReview } from "../findings/PhotoReview";
 import { MAX_UPLOAD_BYTES, PhotoPicker } from "./PhotoPicker";
-import type { InspectionDetail, Photo } from "./types";
+import type { Catalog, InspectionDetail, Photo } from "./types";
 
 interface InspectionEvidenceProps {
   inspectionId: string;
   initialDetail?: InspectionDetail;
+  areas: Catalog["areas"];
+  onAreaDetected: (inspectionId: string, areaId: string) => void;
 }
 
-export function InspectionEvidence({ inspectionId, initialDetail }: InspectionEvidenceProps) {
+export function InspectionEvidence({ inspectionId, initialDetail, areas, onAreaDetected }: InspectionEvidenceProps) {
   const { t } = usePreferences();
   const [inspection, setInspection] = useState<InspectionDetail | null>(initialDetail ?? null);
   const [activePhoto, setActivePhoto] = useState<Photo | null>(initialDetail?.photos[0] ?? null);
@@ -18,6 +20,10 @@ export function InspectionEvidence({ inspectionId, initialDetail }: InspectionEv
   const [error, setError] = useState("");
   const [uploading, setUploading] = useState(false);
   const [loadVersion, setLoadVersion] = useState(0);
+  const updateArea = useCallback((areaId: string) => {
+    setInspection((current) => current && current.area_id !== areaId ? { ...current, area_id: areaId } : current);
+    onAreaDetected(inspectionId, areaId);
+  }, [inspectionId, onAreaDetected]);
 
   useEffect(() => {
     if (initialDetail) return;
@@ -58,13 +64,17 @@ export function InspectionEvidence({ inspectionId, initialDetail }: InspectionEv
     }
   }
 
+  const areaName = inspection?.area_id === "unclassified"
+    ? t("unclassifiedArea")
+    : areas.find((area) => area.id === inspection?.area_id)?.name;
+
   return (
     <section className="panel min-w-0 space-y-4">
       <h2 className="text-xl font-bold">{t("photoEvidence")}</h2>
       {error && <p className="error-message" role="alert">{error}</p>}
       {inspection ? (
         <>
-          {inspection.description && <p className="text-sm text-muted">{inspection.description}</p>}
+          {areaName && <p className="text-sm text-muted">{t("detectedArea", { area: areaName })}</p>}
           <details className="rounded-lg border border-line p-3">
             <summary className="cursor-pointer text-sm font-semibold">{t("addInspectionEvidence")}</summary>
             <div className="mt-3"><PhotoPicker disabled={uploading} onPick={upload} /></div>
@@ -86,7 +96,13 @@ export function InspectionEvidence({ inspectionId, initialDetail }: InspectionEv
             </label>
           )}
           {activePhoto
-            ? <PhotoReview photo={activePhoto} photos={inspection.photos} analyzeOnLoad={activePhoto.id === newPhotoId} key={activePhoto.id} />
+            ? <PhotoReview
+                photo={activePhoto}
+                photos={inspection.photos}
+                analyzeOnLoad={activePhoto.id === newPhotoId}
+                onAreaDetected={updateArea}
+                key={activePhoto.id}
+              />
             : <p className="text-sm text-muted">{t("attachPhotoForAnalysis")}</p>}
         </>
       ) : error ? (

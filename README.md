@@ -4,15 +4,15 @@ De la evidencia a la prevención. Copiloto web de inspecciones SST para almacene
 
 ## Estado del MVP
 
-El MVP permite acceder con una cuenta SOMAI de demostración, empezar una inspección con una foto JPEG, PNG o HEIC, seleccionar un área y añadir una descripción opcional. El historial se abre junto al título de Inspecciones. Los recuadros permanecen alineados con el JPEG orientado que recibe Gemini y muestran el hallazgo al pasar el cursor, enfocarlos o tocarlos. El sombreado identifica el nivel de peligro. Confirmar o descartar un hallazgo conserva la sugerencia original.
+El MVP permite acceder con una cuenta SOMAI de demostración y empezar una inspección con una foto JPEG, PNG o HEIC. Gemini identifica el área de trabajo y los riesgos visibles. El historial se abre junto al título de Inspecciones. Los recuadros permanecen alineados con el JPEG orientado que recibe Gemini y muestran el hallazgo en un tooltip al pasar el cursor, enfocarlos o tocarlos. El sombreado identifica el nivel de peligro. Confirmar o descartar un hallazgo conserva la sugerencia original.
 
-Inicio muestra las detecciones de Gemini de la semana (lunes a domingo), el mes o el año en horario de Lima, más las fotos recientes subidas desde Inspecciones. Los tiempos se calculan desde la detección hasta el cierre; para análisis anteriores a esta función se utiliza la fecha de carga de la foto original. El cierre requiere que el especialista apruebe una foto posterior de la misma inspección al compararla con la original.
+Inicio muestra los tickets resueltos del proyecto Jira configurado, las detecciones de Gemini de la semana (lunes a domingo), el mes o el año en horario de Lima y las fotos recientes de Inspecciones. Los tiempos de la tabla de detecciones se calculan desde la detección hasta el cierre en SOMAI. Para análisis antiguos se usa la fecha de carga de la foto original. El cierre de un hallazgo requiere que el especialista apruebe una foto posterior de la misma inspección.
 
 En Inspecciones, la foto se analiza al subirla. El backend envía la imagen a un modelo de Vertex AI con Structured Outputs; luego pasa ese análisis estructurado al agente de Gemini Enterprise por StreamAssist para que devuelva el JSON de inspección. StreamAssist entrega texto, así que el backend comprueba que el texto sea JSON válido y lo valida con Pydantic antes de guardarlo y dibujar los recuadros. El agente recibe el análisis estructurado, no los bytes de la foto. El JSON validado se puede consultar en **Ver JSON del análisis**. Las instalaciones sin el agente configurado pueden usar Gemini Developer API. Aún faltan las cámaras y la captura automática, las consultas MTPE mediante Function Calling, RAG con el manual IPERC y las acciones correctivas.
 
 Reglas del MVP acordadas:
 
-- El flujo de Inspecciones requiere una foto y un área. La descripción es opcional y el backend usa la fecha de Lima.
+- El flujo de Inspecciones requiere una foto. El backend usa la fecha de Lima y registra el área cuando la foto permite identificarla.
 - Un hallazgo admite una acción correctiva activa a la vez.
 - Con evidencia posterior insuficiente, el hallazgo sigue abierto hasta que el especialista apruebe nueva evidencia comparable.
 
@@ -51,9 +51,11 @@ La web de desarrollo se abre en `http://localhost:5173`; Vite redirige `/api` a 
 
 Para servir web y API juntas, ejecuta `npm.cmd run build` en `web-app` y reinicia FastAPI. Abre `http://localhost:8000`. Para pruebas remotas, utiliza una URL HTTPS que apunte a esa instancia y configura `SESSION_HTTPS_ONLY=true`. Usa únicamente una cuenta demo y fotografías autorizadas.
 
-## Chat del agente
+## Chat
 
-Abre **Chat del agente** para consultar Jira y hacer preguntas de seguimiento. Las variables `GEMINI_ENTERPRISE_*` de `web-service/.env.example` apuntan al agente SAFECHAMBA. El backend se autentica con las credenciales predeterminadas de Google Cloud (ADC).
+Abre **Chat** para consultar actividades pendientes o resueltas en Jira y hacer preguntas de seguimiento. Escribe, por ejemplo, **Marca KAN-123 como completado** para aplicar la transición disponible al ticket indicado. La confirmación incluye su estado y enlace. El cierre de un hallazgo en SOMAI sigue el flujo de aprobación de evidencia.
+
+Si se configura Jira en el backend, la aplicación consulta el proyecto configurado y proporciona al agente las claves, títulos y estados actuales. Las variables `GEMINI_ENTERPRISE_*` de `web-service/.env.example` apuntan al agente SAFECHAMBA. El backend se autentica con las credenciales predeterminadas de Google Cloud (ADC).
 
 Para desarrollo local, ejecuta `gcloud auth application-default login` con la cuenta autorizada en Gemini Enterprise. La cuenta necesita acceso al agente, a Discovery Engine y a Vertex AI. `GEMINI_CHAT_VISION_MODEL` selecciona el modelo de Vertex AI que observa las fotos. El chat y la etapa de generación del JSON de inspección invocan al agente mediante [StreamAssist](https://docs.cloud.google.com/gemini/enterprise/docs/invoke-agent-streamassist); la llamada de StreamAssist no aplica por sí misma un esquema JSON estricto.
 

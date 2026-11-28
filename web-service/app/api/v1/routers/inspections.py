@@ -9,7 +9,7 @@ from sqlalchemy.dialects.sqlite import insert
 
 from app.core.clock import LIMA
 from app.core.security import CurrentUser, require_app_request
-from app.db.demo import DEMO_ACTIVITY, DEMO_COMPANY, DEMO_REGION, DEMO_SITE
+from app.db.demo import DEMO_ACTIVITY, DEMO_COMPANY, DEMO_REGION, DEMO_SITE, UNCLASSIFIED_AREA_ID
 from app.db.session import DatabaseSession
 from app.models.inspection import Inspection, Photo, WorkArea
 from app.schemas.inspection import (
@@ -104,7 +104,7 @@ def create_with_photo(
     user: CurrentUser,
     request_id: Annotated[UUID, Form()],
     photo: Annotated[UploadFile, File()],
-    area_id: Annotated[str, Form(min_length=1, max_length=40)],
+    area_id: Annotated[str, Form(min_length=1, max_length=40)] = UNCLASSIFIED_AREA_ID,
     description: Annotated[str, Form(max_length=1000)] = "",
 ) -> InspectionDetail:
     if session.get(WorkArea, area_id) is None:

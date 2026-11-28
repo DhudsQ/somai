@@ -20,11 +20,38 @@ const statusLabels = {
   CLOSED: "findingResolved",
 } as const;
 
+const deliveryLabels = {
+  PENDING: "alertPending", SENDING: "alertSending", SENT: "alertSent", FAILED: "alertFailed",
+  NEEDS_SETUP: "alertNeedsSetup", WAITING_CONTACTS: "alertNeedsContacts",
+  UNCERTAIN: "alertUncertain", SKIPPED: "alertSkipped",
+} as const;
+
 export function FindingReview({ finding, photo, photos, onReview }: FindingReviewProps) {
   const { t } = usePreferences();
   const { suggestion, review, resolution, status, jira_issue: jiraIssue } = finding;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+
+  const deliveries = new Map<string, number>();
+  for (const delivery of finding.alert_deliveries) {
+    const service = delivery.channel === "jira" ? "Jira" : "Gmail";
+    const label = `${service} · ${t(deliveryLabels[delivery.state])}`;
+    deliveries.set(label, (deliveries.get(label) ?? 0) + 1);
+  }
+  const deliveryStatus = deliveries.size > 0 && (
+    <ul aria-label={t("automaticAlert")} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
+      {[...deliveries].map(([label, count]) => (
+        <li key={label}>{label}{count > 1 ? ` ×${count}` : ""}</li>
+      ))}
+      {status === "DRAFT" && jiraIssue?.issue_key && (
+        <li>
+          <a className="font-semibold text-accent underline"
+            href={`https://${jiraIssue.site}/browse/${jiraIssue.issue_key}`}
+            rel="noreferrer" target="_blank">{jiraIssue.issue_key}</a>
+        </li>
+      )}
+    </ul>
+  );
 
   async function saveDecision(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -70,7 +97,10 @@ export function FindingReview({ finding, photo, photos, onReview }: FindingRevie
     const details = review ?? suggestion;
     return (
       <div className="space-y-2 rounded-xl bg-canvas p-4 text-sm">
-        <p className="font-semibold">{t(statusLabels[status])}</p>
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <p className="font-semibold">{t(statusLabels[status])}</p>
+          {deliveryStatus}
+        </div>
         <dl className="grid gap-1">
           <dt className="font-semibold">{t("observation")}</dt>
           <dd>{details.observation}</dd>
@@ -124,7 +154,10 @@ export function FindingReview({ finding, photo, photos, onReview }: FindingRevie
 
   return (
     <form className="grid gap-3 rounded-xl bg-canvas p-4" onSubmit={saveDecision}>
-      <p className="text-sm text-muted">{t("pendingReview")}</p>
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <p className="text-sm text-muted">{t("pendingReview")}</p>
+        {deliveryStatus}
+      </div>
       <label className="field">
         {t("title")}
         <input name="title" defaultValue={suggestion.title} required maxLength={300} />

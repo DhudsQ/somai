@@ -48,8 +48,10 @@ export interface Finding {
 
 export interface PhotoAnalysis {
   model: string;
+  area_id: string;
   result: {
     image_quality: "adequate" | "insufficient";
+    work_area_id: string;
     summary: string;
     hazards: HazardSuggestion[];
     additional_evidence_required: string[];
