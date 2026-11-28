@@ -4,9 +4,11 @@ De la evidencia a la prevención. Copiloto web de inspecciones SST para almacene
 
 ## Estado del MVP
 
-Este primer incremento permite acceder con una cuenta SOMAI de demostración, guardar una inspección seleccionando su área, subir evidencias JPEG, PNG o HEIC, y revisar borradores generados mediante Structured Outputs. Los recuadros se muestran sobre el mismo JPEG orientado que recibe Gemini. Confirmar o descartar un hallazgo no altera la sugerencia original.
+El MVP permite acceder con una cuenta SOMAI de demostración, guardar una inspección seleccionando su área, subir evidencias JPEG, PNG o HEIC, y revisar borradores generados mediante Structured Outputs. Los recuadros se muestran sobre el mismo JPEG orientado que recibe Gemini. Confirmar o descartar un hallazgo no altera la sugerencia original.
 
-La integración de visión usa Gemini Developer API. Requiere credenciales y un modelo habilitado; las pruebas locales no validan el acceso a un proveedor real. Aún faltan las consultas MTPE mediante Function Calling, RAG con el manual IPERC, las acciones correctivas, la comparación de evidencias y el cierre.
+Inicio muestra las detecciones de Gemini de la semana (lunes a domingo), el mes o el año en horario de Lima, más las fotos recientes subidas desde Inspecciones. Los tiempos se calculan desde la detección hasta el cierre; para análisis anteriores a esta función se utiliza la fecha de carga de la foto original. El cierre requiere que el especialista apruebe una foto posterior de la misma inspección al compararla con la original.
+
+La integración de visión usa Gemini Developer API. Requiere credenciales y un modelo habilitado; las pruebas locales no validan el acceso a un proveedor real. Aún faltan las cámaras y la captura automática, las consultas MTPE mediante Function Calling, RAG con el manual IPERC y las acciones correctivas.
 
 Reglas del MVP acordadas:
 
