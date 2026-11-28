@@ -29,9 +29,10 @@ interface HazardSuggestion extends HazardDetails {
 
 export interface Finding {
   id: string;
-  status: "DRAFT" | "OPEN" | "DISMISSED";
+  status: "DRAFT" | "OPEN" | "DISMISSED" | "CLOSED";
   suggestion: HazardSuggestion;
   review: HazardDetails | null;
+  resolution: { evidence_photo_id: string } | null;
 }
 
 export interface PhotoAnalysis {

@@ -1,16 +1,26 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
 import { errorMessage, request } from "../../services/api";
+import type { Photo } from "../inspections/types";
+import { FindingClosure } from "./FindingClosure";
 import { categoryLabels } from "./types";
 import type { Finding, HazardDetails } from "./types";
 
 interface FindingReviewProps {
   finding: Finding;
+  photo: Photo;
+  photos: Photo[];
   onReview: (finding: Finding) => void;
 }
 
-export function FindingReview({ finding, onReview }: FindingReviewProps) {
-  const { suggestion, review, status } = finding;
+const statusLabels = {
+  OPEN: "Confirmado por el especialista",
+  DISMISSED: "Descartado",
+  CLOSED: "Resuelto",
+};
+
+export function FindingReview({ finding, photo, photos, onReview }: FindingReviewProps) {
+  const { suggestion, review, resolution, status } = finding;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -46,13 +56,26 @@ export function FindingReview({ finding, onReview }: FindingReviewProps) {
     const details = review ?? suggestion;
     return (
       <div className="space-y-2 rounded-xl bg-slate-50 p-4 text-sm">
-        <p className="font-semibold">{status === "OPEN" ? "Confirmado por el especialista" : "Descartado"}</p>
+        <p className="font-semibold">{statusLabels[status]}</p>
         <dl className="grid gap-1">
           <dt className="font-semibold">Observación</dt>
           <dd>{details.observation}</dd>
           <dt className="font-semibold">Interpretación</dt>
           <dd>{details.inference}</dd>
         </dl>
+        {status === "OPEN" && (
+          <FindingClosure findingId={finding.id} original={photo} photos={photos} onClose={onReview} />
+        )}
+        {resolution && (
+          <a
+            className="inline-block font-semibold text-accent underline"
+            href={`/api/photos/${resolution.evidence_photo_id}`}
+            target="_blank"
+            rel="noreferrer"
+          >
+            Ver evidencia de cierre (nueva pestaña)
+          </a>
+        )}
       </div>
     );
   }

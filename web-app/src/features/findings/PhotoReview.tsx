@@ -6,9 +6,10 @@ import type { Finding, PhotoAnalysis } from "./types";
 
 interface PhotoReviewProps {
   photo: Photo;
+  photos: Photo[];
 }
 
-export function PhotoReview({ photo }: PhotoReviewProps) {
+export function PhotoReview({ photo, photos }: PhotoReviewProps) {
   const [analysis, setAnalysis] = useState<PhotoAnalysis | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [showBoxes, setShowBoxes] = useState(true);
@@ -140,7 +141,9 @@ export function PhotoReview({ photo }: PhotoReviewProps) {
               </select>
             </label>
           )}
-          {selected && <FindingReview key={selected.id} finding={selected} onReview={replaceFinding} />}
+          {selected && (
+            <FindingReview key={selected.id} finding={selected} photo={photo} photos={photos} onReview={replaceFinding} />
+          )}
         </section>
       )}
     </div>

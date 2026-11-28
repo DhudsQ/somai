@@ -106,7 +106,7 @@ export function InspectionEvidence({ inspectionId }: InspectionEvidenceProps) {
             </label>
           )}
           {activePhoto
-            ? <PhotoReview photo={activePhoto} key={activePhoto.id} />
+            ? <PhotoReview photo={activePhoto} photos={inspection.photos} key={activePhoto.id} />
             : <p className="text-sm text-slate-600">Adjunta una foto para analizarla con Gemini.</p>}
         </>
       ) : error ? (

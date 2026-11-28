@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
+import { Dashboard } from "../features/dashboard/Dashboard";
 import { InspectionWorkspace } from "../features/inspections/InspectionWorkspace";
 import { ApiError, errorMessage, request } from "../services/api";
 
@@ -12,6 +13,7 @@ export function App() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [page, setPage] = useState<"home" | "inspections">("home");
 
   useEffect(() => {
     const controller = new AbortController();
@@ -56,11 +58,17 @@ export function App() {
     try {
       await request<void>("/auth/logout", { method: "POST" });
       setUser(null);
+      setPage("home");
     } catch (error) {
       setError(errorMessage(error));
     } finally {
       setBusy(false);
     }
+  }
+
+  function openInspections() {
+    setPage("inspections");
+    window.scrollTo(0, 0);
   }
 
   return (
@@ -86,10 +94,34 @@ export function App() {
           )}
         </div>
       </header>
+      {user && (
+        <nav aria-label="Navegación principal" className="border-b border-slate-200 bg-white">
+          <div className="mx-auto flex max-w-6xl gap-4 px-4 sm:px-6">
+            <button
+              aria-current={page === "home" ? "page" : undefined}
+              className="min-h-11 border-b-2 border-transparent px-2 text-sm font-semibold text-slate-600 aria-[current=page]:border-accent aria-[current=page]:text-ink"
+              onClick={() => setPage("home")}
+              type="button"
+            >
+              Inicio
+            </button>
+            <button
+              aria-current={page === "inspections" ? "page" : undefined}
+              className="min-h-11 border-b-2 border-transparent px-2 text-sm font-semibold text-slate-600 aria-[current=page]:border-accent aria-[current=page]:text-ink"
+              onClick={openInspections}
+              type="button"
+            >
+              Inspecciones
+            </button>
+          </div>
+        </nav>
+      )}
       <main className="mx-auto max-w-6xl space-y-4 px-4 py-6 sm:px-6">
         {error && <p className="error-message" role="alert">{error}</p>}
         {loading ? (
           <p role="status">Comprobando sesión...</p>
+        ) : user && page === "home" ? (
+          <Dashboard onOpenInspections={openInspections} />
         ) : user ? (
           <InspectionWorkspace />
         ) : (
