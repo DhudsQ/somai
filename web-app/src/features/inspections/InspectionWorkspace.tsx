@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
+import { usePreferences } from "../../app/preferences";
 import { errorMessage, request } from "../../services/api";
 import { InspectionEvidence } from "./InspectionEvidence";
 import type { Catalog, Inspection } from "./types";
 
 export function InspectionWorkspace() {
+  const { locale, t } = usePreferences();
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [inspections, setInspections] = useState<Inspection[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -12,6 +14,7 @@ export function InspectionWorkspace() {
   const [loadError, setLoadError] = useState("");
   const [saveError, setSaveError] = useState("");
   const [loadVersion, setLoadVersion] = useState(0);
+  const inspectionDate = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" });
 
   useEffect(() => {
     const controller = new AbortController();
@@ -66,52 +69,52 @@ export function InspectionWorkspace() {
           }}
           type="button"
         >
-          Volver a cargar
+          {t("retry")}
         </button>
       </div>
     );
   }
-  if (!catalog) return <p role="status">Cargando inspecciones...</p>;
+  if (!catalog) return <p role="status">{t("loadingInspections")}</p>;
 
   return (
     <>
       <div>
-        <p className="mb-1 text-xs font-bold uppercase tracking-wide text-accent">Entorno de demostración</p>
-        <h1 className="text-3xl font-bold">Inspecciones</h1>
-        <p className="mt-1 text-sm text-slate-600">{catalog.company} / {catalog.site} / {catalog.region}</p>
+        <p className="mb-1 text-xs font-bold uppercase tracking-wide text-accent">{t("demoEnvironment")}</p>
+        <h1 className="text-3xl font-bold">{t("inspections")}</h1>
+        <p className="mt-1 text-sm text-muted">{catalog.company} / {catalog.site} / {catalog.region}</p>
       </div>
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
         <div className="grid gap-4">
           <section className="panel space-y-4">
-            <h2 className="text-xl font-bold">Nueva inspección</h2>
+            <h2 className="text-xl font-bold">{t("newInspection")}</h2>
             <form className="grid gap-4" onSubmit={saveInspection}>
               <label className="field">
-                Área de trabajo
+                {t("workArea")}
                 <select name="area" required defaultValue="">
-                  <option value="" disabled>Selecciona un área</option>
+                  <option value="" disabled>{t("selectArea")}</option>
                   {catalog.areas.map((area) => (
                     <option key={area.id} value={area.id}>{area.name}</option>
                   ))}
                 </select>
               </label>
               <label className="field">
-                Descripción (opcional)
+                {t("optionalDescription")}
                 <textarea name="description" rows={3} maxLength={1000} />
               </label>
               {saveError && <p className="error-message" role="alert">{saveError}</p>}
               <button className="button button-primary" disabled={saving} type="submit">
-                {saving ? "Guardando..." : "Guardar borrador"}
+                {saving ? t("saving") : t("saveDraft")}
               </button>
             </form>
           </section>
           <section className="panel space-y-3">
-            <h2 className="text-xl font-bold">Inspecciones recientes</h2>
-            {inspections.length === 0 && <p className="text-sm text-slate-600">Aún no hay inspecciones.</p>}
+            <h2 className="text-xl font-bold">{t("recentInspections")}</h2>
+            {inspections.length === 0 && <p className="text-sm text-muted">{t("noInspections")}</p>}
             <ul className="grid gap-2">
               {inspections.map((item) => (
                 <li key={item.id}>
                   <button
-                    className="w-full rounded-lg border border-slate-200 px-3 py-2 text-left hover:bg-slate-50 aria-pressed:border-accent aria-pressed:bg-sky-50"
+                    className="w-full rounded-lg border border-line px-3 py-2 text-left hover:bg-subtle aria-pressed:border-accent aria-pressed:bg-accent-soft"
                     aria-pressed={item.id === activeId}
                     onClick={() => setActiveId(item.id)}
                     type="button"
@@ -119,7 +122,7 @@ export function InspectionWorkspace() {
                     <span className="block text-sm font-semibold">
                       {catalog.areas.find((area) => area.id === item.area_id)?.name ?? item.area_id}
                     </span>
-                    <time className="text-xs text-slate-600" dateTime={item.inspected_on}>{item.inspected_on}</time>
+                    <time className="text-xs text-muted" dateTime={item.inspected_on}>{inspectionDate.format(new Date(item.inspected_on))}</time>
                   </button>
                 </li>
               ))}
@@ -130,8 +133,8 @@ export function InspectionWorkspace() {
           <InspectionEvidence inspectionId={activeId} key={activeId} />
         ) : (
           <section className="panel space-y-2">
-            <h2 className="text-xl font-bold">Evidencia fotográfica</h2>
-            <p className="text-sm text-slate-600">Crea o selecciona una inspección para agregar evidencia.</p>
+            <h2 className="text-xl font-bold">{t("photoEvidence")}</h2>
+            <p className="text-sm text-muted">{t("selectInspectionForEvidence")}</p>
           </section>
         )}
       </div>

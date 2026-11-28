@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
+import { usePreferences } from "../../app/preferences";
 import type { Photo } from "../inspections/types";
 import { errorMessage, request } from "../../services/api";
 import type { Finding } from "./types";
@@ -12,6 +13,7 @@ interface FindingClosureProps {
 }
 
 export function FindingClosure({ findingId, original, photos, onClose }: FindingClosureProps) {
+  const { t } = usePreferences();
   const [evidenceId, setEvidenceId] = useState("");
   const [approved, setApproved] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -43,13 +45,13 @@ export function FindingClosure({ findingId, original, photos, onClose }: Finding
   }
 
   if (candidates.length === 0) {
-    return <p className="text-sm text-slate-600">Sube una foto posterior de esta inspección para cerrar el hallazgo.</p>;
+    return <p className="text-sm text-muted">{t("laterPhotoRequired")}</p>;
   }
 
   return (
-    <form className="grid gap-3 border-t border-slate-200 pt-3" onSubmit={closeFinding}>
+    <form className="grid gap-3 border-t border-line pt-3" onSubmit={closeFinding}>
       <label className="field">
-        Evidencia de cierre
+        {t("closureEvidence")}
         <select
           value={evidenceId}
           disabled={saving}
@@ -60,22 +62,22 @@ export function FindingClosure({ findingId, original, photos, onClose }: Finding
           }}
           required
         >
-          <option value="">Selecciona una foto posterior</option>
-          {candidates.map(({ photo, number }) => <option key={photo.id} value={photo.id}>Foto {number}</option>)}
+          <option value="">{t("selectLaterPhoto")}</option>
+          {candidates.map(({ photo, number }) => <option key={photo.id} value={photo.id}>{t("photoNumber", { number })}</option>)}
         </select>
       </label>
       {evidence && (
         <>
           <div className="grid gap-2 sm:grid-cols-2">
             {[
-              { photo: original, label: "Antes" },
-              { photo: evidence, label: "Después" },
+              { photo: original, label: t("before") },
+              { photo: evidence, label: t("after") },
             ].map(({ photo, label }) => (
-              <figure key={photo.id} className="overflow-hidden rounded-lg bg-white">
+              <figure key={photo.id} className="overflow-hidden rounded-lg bg-surface">
                 <img
-                  className="h-36 w-full bg-slate-100 object-contain"
+                  className="h-36 w-full bg-subtle object-contain"
                   src={`/api/photos/${photo.id}`}
-                  alt={`Evidencia: ${label.toLowerCase()}`}
+                  alt={`${t("evidence")}: ${label}`}
                   width={photo.width}
                   height={photo.height}
                 />
@@ -92,13 +94,13 @@ export function FindingClosure({ findingId, original, photos, onClose }: Finding
               required
               type="checkbox"
             />
-            La evidencia es comparable y confirma que el hallazgo se resolvió.
+            {t("approveEvidence")}
           </label>
         </>
       )}
       {error && <p className="error-message" role="alert">{error}</p>}
       <button className="button button-primary justify-self-start" disabled={saving || !approved} type="submit">
-        {saving ? "Cerrando…" : "Cerrar hallazgo"}
+        {saving ? t("closing") : t("closeFinding")}
       </button>
     </form>
   );

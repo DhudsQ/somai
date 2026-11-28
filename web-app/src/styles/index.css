@@ -1,14 +1,71 @@
 @import "tailwindcss";
 
-@theme {
-  --color-ink: #112b3a;
-  --color-accent: #28728c;
+@theme inline {
+  --color-ink: var(--somai-ink);
+  --color-muted: var(--somai-muted);
+  --color-accent: var(--somai-accent);
+  --color-primary: var(--somai-primary);
+  --color-primary-hover: var(--somai-primary-hover);
+  --color-canvas: var(--somai-canvas);
+  --color-surface: var(--somai-surface);
+  --color-subtle: var(--somai-subtle);
+  --color-line: var(--somai-line);
+  --color-control: var(--somai-control);
+  --color-accent-soft: var(--somai-accent-soft);
+  --color-positive-soft: var(--somai-positive-soft);
+  --color-positive: var(--somai-positive);
+  --color-warning-soft: var(--somai-warning-soft);
+  --color-warning: var(--somai-warning);
+  --color-danger-soft: var(--somai-danger-soft);
+  --color-danger: var(--somai-danger);
   --font-sans: Inter, ui-sans-serif, system-ui, sans-serif;
 }
 
 @layer base {
+  :root {
+    color-scheme: light;
+    --somai-ink: #112b3a;
+    --somai-muted: #475569;
+    --somai-accent: #28728c;
+    --somai-primary: #28728c;
+    --somai-primary-hover: #1b5064;
+    --somai-canvas: #f8fafc;
+    --somai-surface: #fff;
+    --somai-subtle: #f1f5f9;
+    --somai-line: #e2e8f0;
+    --somai-control: #94a3b8;
+    --somai-accent-soft: #f0f9ff;
+    --somai-positive-soft: #ecfdf5;
+    --somai-positive: #065f46;
+    --somai-warning-soft: #fffbeb;
+    --somai-warning: #78350f;
+    --somai-danger-soft: #fef2f2;
+    --somai-danger: #991b1b;
+  }
+
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --somai-ink: #e8f0f6;
+    --somai-muted: #aebfd0;
+    --somai-accent: #84c9e0;
+    --somai-primary: #266b83;
+    --somai-primary-hover: #215c70;
+    --somai-canvas: #101a25;
+    --somai-surface: #172536;
+    --somai-subtle: #1f3043;
+    --somai-line: #304559;
+    --somai-control: #6b8198;
+    --somai-accent-soft: #203c4d;
+    --somai-positive-soft: #163b34;
+    --somai-positive: #a7f3d0;
+    --somai-warning-soft: #453119;
+    --somai-warning: #fde68a;
+    --somai-danger-soft: #48252d;
+    --somai-danger: #fecaca;
+  }
+
   body {
-    @apply min-w-72 bg-slate-50 font-sans text-ink;
+    @apply min-w-72 bg-canvas font-sans text-ink;
   }
 
   button,
@@ -29,13 +86,13 @@
   input:not([type="file"], [type="checkbox"]),
   select,
   textarea {
-    @apply w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-normal;
+    @apply w-full rounded-lg border border-control bg-surface px-3 py-2 font-normal;
   }
 }
 
 @layer components {
   .panel {
-    @apply rounded-xl border border-slate-200 bg-white p-4 sm:p-6;
+    @apply rounded-xl border border-line bg-surface p-4 sm:p-6;
   }
 
   .field {
@@ -43,15 +100,19 @@
   }
 
   .button {
-    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold;
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-control bg-surface px-4 py-2 text-sm font-semibold hover:bg-subtle;
   }
 
   .button-primary {
-    @apply border-accent bg-accent text-white hover:bg-ink;
+    @apply border-primary bg-primary text-white hover:bg-primary-hover;
   }
 
   .error-message {
-    @apply rounded-lg bg-red-50 p-3 text-sm text-red-800;
+    @apply rounded-lg bg-danger-soft p-3 text-sm text-danger;
+  }
+
+  .success-message {
+    @apply rounded-lg bg-positive-soft p-3 text-sm text-positive;
   }
 
   .app-icon {

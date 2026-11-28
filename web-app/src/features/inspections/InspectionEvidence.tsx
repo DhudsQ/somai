@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { ChangeEvent } from "react";
+import { usePreferences } from "../../app/preferences";
 import { errorMessage, request } from "../../services/api";
 import { PhotoReview } from "../findings/PhotoReview";
 import type { InspectionDetail, Photo } from "./types";
@@ -12,6 +13,7 @@ const ACCEPTED_IMAGES = "image/jpeg,image/png,image/heic,image/heif,.heic,.heif"
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 
 export function InspectionEvidence({ inspectionId }: InspectionEvidenceProps) {
+  const { t } = usePreferences();
   const [inspection, setInspection] = useState<InspectionDetail | null>(null);
   const [activePhoto, setActivePhoto] = useState<Photo | null>(null);
   const [error, setError] = useState("");
@@ -36,7 +38,7 @@ export function InspectionEvidence({ inspectionId }: InspectionEvidenceProps) {
     event.currentTarget.value = "";
     if (!photo) return;
     if (photo.size > MAX_UPLOAD_BYTES) {
-      setError("La foto supera los 10 MB.");
+      setError(t("photoSizeLimit"));
       return;
     }
 
@@ -60,14 +62,14 @@ export function InspectionEvidence({ inspectionId }: InspectionEvidenceProps) {
 
   return (
     <section className="panel min-w-0 space-y-4">
-      <h2 className="text-xl font-bold">Evidencia fotográfica</h2>
+      <h2 className="text-xl font-bold">{t("photoEvidence")}</h2>
       {error && <p className="error-message" role="alert">{error}</p>}
       {inspection ? (
         <>
-          {inspection.description && <p className="text-sm text-slate-700">{inspection.description}</p>}
+          {inspection.description && <p className="text-sm text-muted">{inspection.description}</p>}
           <div className="flex flex-wrap gap-2">
             <label className="button cursor-pointer focus-within:outline-2 focus-within:outline-accent">
-              Tomar foto
+              {t("takePhoto")}
               <input
                 accept="image/*"
                 capture="environment"
@@ -78,7 +80,7 @@ export function InspectionEvidence({ inspectionId }: InspectionEvidenceProps) {
               />
             </label>
             <label className="button cursor-pointer focus-within:outline-2 focus-within:outline-accent">
-              Subir desde galería
+              {t("uploadFromGallery")}
               <input
                 accept={ACCEPTED_IMAGES}
                 className="sr-only"
@@ -88,11 +90,11 @@ export function InspectionEvidence({ inspectionId }: InspectionEvidenceProps) {
               />
             </label>
           </div>
-          <p className="text-xs text-slate-600">JPEG, PNG o HEIC. Máximo 10 MB por foto.</p>
-          {uploading && <p role="status">Guardando foto...</p>}
+          <p className="text-xs text-muted">{t("acceptedPhotos")}</p>
+          {uploading && <p role="status">{t("savingPhoto")}</p>}
           {inspection.photos.length > 1 && (
             <label className="field">
-              Foto a revisar
+              {t("photoToReview")}
               <select
                 value={activePhoto?.id ?? ""}
                 onChange={(event) => {
@@ -100,14 +102,14 @@ export function InspectionEvidence({ inspectionId }: InspectionEvidenceProps) {
                 }}
               >
                 {inspection.photos.map((photo, index) => (
-                  <option value={photo.id} key={photo.id}>Foto {index + 1}</option>
+                  <option value={photo.id} key={photo.id}>{t("photoNumber", { number: index + 1 })}</option>
                 ))}
               </select>
             </label>
           )}
           {activePhoto
             ? <PhotoReview photo={activePhoto} photos={inspection.photos} key={activePhoto.id} />
-            : <p className="text-sm text-slate-600">Adjunta una foto para analizarla con Gemini.</p>}
+            : <p className="text-sm text-muted">{t("attachPhotoForAnalysis")}</p>}
         </>
       ) : error ? (
         <button
@@ -118,10 +120,10 @@ export function InspectionEvidence({ inspectionId }: InspectionEvidenceProps) {
           }}
           type="button"
         >
-          Volver a cargar
+          {t("retry")}
         </button>
       ) : (
-        <p role="status">Cargando evidencia...</p>
+        <p role="status">{t("loadingEvidence")}</p>
       )}
     </section>
   );

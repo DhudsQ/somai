@@ -1,16 +1,16 @@
-export const categoryLabels = {
-  FIRE: "Incendios y evacuación",
-  ELECTRICAL: "Eléctrico",
-  MECHANICAL: "Mecánico",
-  ERGONOMIC: "Ergonómico",
-  STORAGE: "Almacenamiento",
-  CHEMICAL: "Químico",
-  PPE: "Equipos de protección personal",
-  HOUSEKEEPING: "Orden y limpieza",
-  OTHER: "Otro",
+export const categoryMessages = {
+  FIRE: "fire",
+  ELECTRICAL: "electrical",
+  MECHANICAL: "mechanical",
+  ERGONOMIC: "ergonomic",
+  STORAGE: "storage",
+  CHEMICAL: "chemical",
+  PPE: "ppe",
+  HOUSEKEEPING: "housekeeping",
+  OTHER: "other",
 } as const;
 
-type Category = keyof typeof categoryLabels;
+type Category = keyof typeof categoryMessages;
 export type BoundingBox = [number, number, number, number];
 
 export interface HazardDetails {

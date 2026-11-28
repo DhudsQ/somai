@@ -1,9 +1,10 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
+import { usePreferences } from "../../app/preferences";
 import { errorMessage, request } from "../../services/api";
 import type { Photo } from "../inspections/types";
 import { FindingClosure } from "./FindingClosure";
-import { categoryLabels } from "./types";
+import { categoryMessages } from "./types";
 import type { Finding, HazardDetails } from "./types";
 
 interface FindingReviewProps {
@@ -14,12 +15,13 @@ interface FindingReviewProps {
 }
 
 const statusLabels = {
-  OPEN: "Confirmado por el especialista",
-  DISMISSED: "Descartado",
-  CLOSED: "Resuelto",
-};
+  OPEN: "confirmed",
+  DISMISSED: "dismissed",
+  CLOSED: "findingResolved",
+} as const;
 
 export function FindingReview({ finding, photo, photos, onReview }: FindingReviewProps) {
+  const { t } = usePreferences();
   const { suggestion, review, resolution, status } = finding;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -55,12 +57,12 @@ export function FindingReview({ finding, photo, photos, onReview }: FindingRevie
   if (status !== "DRAFT") {
     const details = review ?? suggestion;
     return (
-      <div className="space-y-2 rounded-xl bg-slate-50 p-4 text-sm">
-        <p className="font-semibold">{statusLabels[status]}</p>
+      <div className="space-y-2 rounded-xl bg-canvas p-4 text-sm">
+        <p className="font-semibold">{t(statusLabels[status])}</p>
         <dl className="grid gap-1">
-          <dt className="font-semibold">Observación</dt>
+          <dt className="font-semibold">{t("observation")}</dt>
           <dd>{details.observation}</dd>
-          <dt className="font-semibold">Interpretación</dt>
+          <dt className="font-semibold">{t("interpretation")}</dt>
           <dd>{details.inference}</dd>
         </dl>
         {status === "OPEN" && (
@@ -73,7 +75,7 @@ export function FindingReview({ finding, photo, photos, onReview }: FindingRevie
             target="_blank"
             rel="noreferrer"
           >
-            Ver evidencia de cierre (nueva pestaña)
+            {t("viewClosureEvidence")}
           </a>
         )}
       </div>
@@ -81,41 +83,41 @@ export function FindingReview({ finding, photo, photos, onReview }: FindingRevie
   }
 
   return (
-    <form className="grid gap-3 rounded-xl bg-slate-50 p-4" onSubmit={saveDecision}>
-      <p className="text-sm text-slate-600">Sugerencia de Gemini pendiente de revisión.</p>
+    <form className="grid gap-3 rounded-xl bg-canvas p-4" onSubmit={saveDecision}>
+      <p className="text-sm text-muted">{t("pendingReview")}</p>
       <label className="field">
-        Título
+        {t("title")}
         <input name="title" defaultValue={suggestion.title} required maxLength={300} />
       </label>
       <label className="field">
-        Categoría
+        {t("category")}
         <select name="category" defaultValue={suggestion.category}>
-          {Object.entries(categoryLabels).map(([value, label]) => (
-            <option value={value} key={value}>{label}</option>
+          {Object.entries(categoryMessages).map(([value, label]) => (
+            <option value={value} key={value}>{t(label)}</option>
           ))}
         </select>
       </label>
       <label className="field">
-        Observación visible
+        {t("visibleObservation")}
         <textarea name="observation" defaultValue={suggestion.observation} required maxLength={300} rows={2} />
       </label>
       <label className="field">
-        Interpretación preliminar
+        {t("preliminaryInterpretation")}
         <textarea name="inference" defaultValue={suggestion.inference} required maxLength={300} rows={2} />
       </label>
       {suggestion.possible_consequences.length > 0 && (
-        <p className="text-sm"><strong>Posibles consecuencias: </strong>{suggestion.possible_consequences.join("; ")}</p>
+        <p className="text-sm"><strong>{t("consequences")}: </strong>{suggestion.possible_consequences.join("; ")}</p>
       )}
       {suggestion.box_2d && (
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" name="keepBox" defaultChecked />
-          Conservar el recuadro sugerido
+          {t("keepBox")}
         </label>
       )}
       {error && <p className="error-message" role="alert">{error}</p>}
       <div className="flex flex-wrap gap-2">
-        <button className="button button-primary" disabled={busy} type="submit" value="confirm">Confirmar hallazgo</button>
-        <button className="button" disabled={busy} type="submit" value="dismiss">Descartar</button>
+        <button className="button button-primary" disabled={busy} type="submit" value="confirm">{t("confirmFinding")}</button>
+        <button className="button" disabled={busy} type="submit" value="dismiss">{t("dismissFinding")}</button>
       </div>
     </form>
   );

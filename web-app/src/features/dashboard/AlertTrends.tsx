@@ -1,13 +1,9 @@
 import { useEffect, useState } from "react";
+import { usePreferences } from "../../app/preferences";
 import { errorMessage, request } from "../../services/api";
 
-const periods = {
-  week: "Esta semana",
-  month: "Este mes",
-  year: "Este año",
-} as const;
-
-type Period = keyof typeof periods;
+const periods = ["week", "month", "year"] as const;
+type Period = typeof periods[number];
 
 interface AlertBucket {
   date: string;
@@ -21,12 +17,6 @@ interface AlertSummary extends Omit<AlertBucket, "date"> {
   end: string;
   buckets: AlertBucket[];
 }
-
-const fullDate = new Intl.DateTimeFormat("es-PE", { dateStyle: "medium", timeZone: "UTC" });
-const dayLabel = new Intl.DateTimeFormat("es-PE", {
-  weekday: "short", day: "numeric", month: "short", timeZone: "UTC",
-});
-const monthLabel = new Intl.DateTimeFormat("es-PE", { month: "long", timeZone: "UTC" });
 
 function formatDuration(seconds: number | null): string {
   if (seconds === null) return "—";
@@ -43,6 +33,7 @@ function formatDuration(seconds: number | null): string {
 }
 
 export function AlertTrends() {
+  const { locale, t } = usePreferences();
   const [period, setPeriod] = useState<Period>("week");
   const [summary, setSummary] = useState<AlertSummary | null>(null);
   const [error, setError] = useState("");
@@ -61,17 +52,23 @@ export function AlertTrends() {
   }, [period, attempt]);
 
   const maxAlerts = summary ? Math.max(1, ...summary.buckets.map((bucket) => bucket.alerts)) : 1;
-  const label = period === "year" ? monthLabel : dayLabel;
+  const fullDate = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" });
+  const label = new Intl.DateTimeFormat(
+    locale,
+    period === "year"
+      ? { month: "long", timeZone: "UTC" }
+      : { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" },
+  );
 
   return (
     <section className="panel min-w-0 space-y-4" aria-labelledby="alerts-title">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 id="alerts-title" className="text-xl font-bold">Alertas</h2>
-          <p className="text-sm text-slate-600">Detecciones de Gemini</p>
+          <h2 id="alerts-title" className="text-xl font-bold">{t("alerts")}</h2>
+          <p className="text-sm text-muted">{t("geminiDetections")}</p>
         </div>
         <label className="field min-w-36">
-          <span className="sr-only">Periodo de alertas</span>
+          <span className="sr-only">{t("alertPeriod")}</span>
           <select
             value={period}
             onChange={(event) => {
@@ -82,8 +79,8 @@ export function AlertTrends() {
               setPeriod(nextPeriod);
             }}
           >
-            {Object.entries(periods).map(([value, text]) => (
-              <option key={value} value={value}>{text}</option>
+            {periods.map((value) => (
+              <option key={value} value={value}>{t(value)}</option>
             ))}
           </select>
         </label>
@@ -99,42 +96,42 @@ export function AlertTrends() {
             }}
             type="button"
           >
-            Reintentar
+            {t("retry")}
           </button>
         </div>
       )}
-      {!summary && !error && <p className="text-sm text-slate-600" role="status">Cargando alertas…</p>}
+      {!summary && !error && <p className="text-sm text-muted" role="status">{t("loadingAlerts")}</p>}
       {summary && (
         <>
-          <p className="text-xs font-medium text-slate-600">
+          <p className="text-xs font-medium text-muted">
             {fullDate.formatRange(new Date(summary.start), new Date(summary.end))}
           </p>
           <dl className="grid gap-2 min-[420px]:grid-cols-3">
-            <div className="rounded-lg bg-sky-50 px-3 py-2">
-              <dt className="text-xs font-semibold text-ink">Alertas</dt>
+            <div className="rounded-lg bg-accent-soft px-3 py-2">
+              <dt className="text-xs font-semibold text-ink">{t("alerts")}</dt>
               <dd className="text-lg font-bold tabular-nums">{summary.alerts}</dd>
             </div>
-            <div className="rounded-lg bg-emerald-50 px-3 py-2">
-              <dt className="text-xs font-semibold text-ink">Resueltas</dt>
+            <div className="rounded-lg bg-positive-soft px-3 py-2">
+              <dt className="text-xs font-semibold text-ink">{t("resolved")}</dt>
               <dd className="text-lg font-bold tabular-nums">{summary.resolved}</dd>
             </div>
-            <div className="rounded-lg bg-slate-100 px-3 py-2">
-              <dt className="text-xs font-semibold text-ink">Tiempo medio</dt>
+            <div className="rounded-lg bg-subtle px-3 py-2">
+              <dt className="text-xs font-semibold text-ink">{t("averageTime")}</dt>
               <dd className="text-lg font-bold tabular-nums">
                 {formatDuration(summary.average_resolution_seconds)}
               </dd>
             </div>
           </dl>
-          <div className="max-h-80 overflow-auto rounded-lg border border-slate-200" tabIndex={0} role="region" aria-label="Detalle de alertas por fecha">
+          <div className="max-h-80 overflow-auto rounded-lg border border-line" tabIndex={0} role="region" aria-label={t("alertsByDate")}>
             <table className="w-full border-collapse text-left text-sm">
-              <thead className="sticky top-0 bg-slate-100 text-xs text-slate-700">
+              <thead className="sticky top-0 bg-subtle text-xs text-muted">
                 <tr>
-                  <th scope="col" className="px-3 py-2">{period === "year" ? "Mes" : "Día"}</th>
-                  <th scope="col" className="w-1/2 px-3 py-2">Alertas</th>
-                  <th scope="col" className="px-3 py-2 text-right">Tiempo medio</th>
+                  <th scope="col" className="px-3 py-2">{t(period === "year" ? "monthLabel" : "dayLabel")}</th>
+                  <th scope="col" className="w-1/2 px-3 py-2">{t("alerts")}</th>
+                  <th scope="col" className="px-3 py-2 text-right">{t("averageTime")}</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-line">
                 {summary.buckets.map((bucket) => (
                   <tr key={bucket.date}>
                     <th scope="row" className="px-3 py-2 text-xs font-medium capitalize">
@@ -143,7 +140,7 @@ export function AlertTrends() {
                     <td className="px-3 py-2">
                       <div className="flex items-center gap-2">
                         <span className="min-w-5 text-right text-xs font-semibold tabular-nums">{bucket.alerts}</span>
-                        <div className="h-2 min-w-8 flex-1 rounded-full bg-slate-100" aria-hidden="true">
+                        <div className="h-2 min-w-8 flex-1 rounded-full bg-subtle" aria-hidden="true">
                           <div
                             className="h-full rounded-full bg-accent"
                             style={{ width: `${(100 * bucket.alerts) / maxAlerts}%` }}
@@ -159,7 +156,7 @@ export function AlertTrends() {
               </tbody>
             </table>
           </div>
-          {summary.resolved === 0 && <p className="text-xs text-slate-600">Sin cierres registrados en este periodo.</p>}
+          {summary.resolved === 0 && <p className="text-xs text-muted">{t("noClosures")}</p>}
         </>
       )}
     </section>
