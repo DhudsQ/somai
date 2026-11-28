@@ -32,6 +32,8 @@ Copy-Item .env.example .env
 
 Completa `DEMO_EMAIL`, `DEMO_PASSWORD_HASH` y `SESSION_SECRET` en `web-service/.env` con el correo demo y los dos valores generados. Para probar visión, configura también `GEMINI_API_KEY` y `GEMINI_MODEL` con un modelo que admita imágenes y Structured Outputs. No compartas ni hagas commit de `.env`.
 
+El correo y el hash del `.env` se usan para crear la cuenta en el primer inicio. Después, los cambios de nombre, correo y contraseña se hacen desde **Perfil** y se guardan en SQLite. Los cambios de correo o contraseña cierran las demás sesiones de la cuenta. El idioma y el tema se conservan en cada navegador.
+
 Inicia la API y la web en terminales separadas:
 
 ```powershell
