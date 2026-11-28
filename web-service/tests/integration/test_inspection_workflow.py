@@ -58,6 +58,88 @@ class InspectionWorkflowTests(TestCase):
         self.assertIsNone(response.json()["description"])
         return response.json()["id"]
 
+    def test_profile_credentials_persist_and_keep_inspections(self) -> None:
+        profile_path = "/api/auth/profile"
+        password_path = "/api/auth/password"
+        updated_email = "helena@example.test"
+        updated_password = "a-new-demo-password"
+        profile = {
+            "first_name": "Helena",
+            "last_name": "Ramos",
+            "email": updated_email,
+        }
+
+        self.assertEqual(self.client.patch(profile_path, json=profile, headers=APP_HEADER).status_code, 401)
+        self.login(self.client)
+        inspection_id = self.create_inspection()
+        self.assertEqual(self.client.patch(profile_path, json=profile).status_code, 403)
+        self.assertEqual(self.client.patch(profile_path, json=profile, headers=APP_HEADER).status_code, 422)
+
+        with TestClient(create_app(self.settings)) as other:
+            self.login(other)
+            changed = self.client.patch(
+                profile_path, json={**profile, "current_password": TEST_PASSWORD}, headers=APP_HEADER
+            )
+            self.assertEqual(changed.status_code, 200, changed.text)
+            self.assertEqual(changed.json(), profile)
+            self.assertEqual(other.get("/api/auth/me").status_code, 401)
+
+        self.assertEqual(self.client.get("/api/auth/me").json(), profile)
+        self.assertEqual(self.client.get(f"/api/inspections/{inspection_id}").status_code, 200)
+
+        localized = self.client.put(
+            password_path,
+            json={"current_password": "incorrect-password", "new_password": updated_password},
+            headers={**APP_HEADER, "Accept-Language": "en-US"},
+        )
+        self.assertEqual(localized.status_code, 422)
+        self.assertEqual(localized.json()["detail"], "The current password is incorrect.")
+
+        for current, new in (
+            ("incorrect-password", updated_password),
+            (TEST_PASSWORD, TEST_PASSWORD),
+        ):
+            response = self.client.put(
+                password_path, json={"current_password": current, "new_password": new}, headers=APP_HEADER
+            )
+            self.assertEqual(response.status_code, 422, response.text)
+        short_password = self.client.put(
+            password_path,
+            json={"current_password": TEST_PASSWORD, "new_password": "hidden123"},
+            headers=APP_HEADER,
+        )
+        self.assertEqual(short_password.status_code, 422)
+        self.assertNotIn("hidden123", short_password.text)
+
+        with TestClient(create_app(self.settings)) as other:
+            logged_in = other.post(
+                "/api/auth/login", json={"email": updated_email, "password": TEST_PASSWORD}, headers=APP_HEADER
+            )
+            self.assertEqual(logged_in.status_code, 200, logged_in.text)
+            changed = self.client.put(
+                password_path,
+                json={"current_password": TEST_PASSWORD, "new_password": updated_password},
+                headers=APP_HEADER,
+            )
+            self.assertEqual(changed.status_code, 204, changed.text)
+            self.assertEqual(other.get("/api/auth/me").status_code, 401)
+
+        self.assertEqual(self.client.get("/api/auth/me").json(), profile)
+        with TestClient(create_app(self.settings)) as restarted:
+            for email, password in ((TEST_EMAIL, updated_password), (updated_email, TEST_PASSWORD)):
+                response = restarted.post(
+                    "/api/auth/login", json={"email": email, "password": password}, headers=APP_HEADER
+                )
+                self.assertEqual(response.status_code, 401)
+            response = restarted.post(
+                "/api/auth/login",
+                json={"email": updated_email, "password": updated_password},
+                headers=APP_HEADER,
+            )
+            self.assertEqual(response.status_code, 200, response.text)
+            self.assertEqual(response.json(), profile)
+            self.assertEqual(restarted.get(f"/api/inspections/{inspection_id}").status_code, 200)
+
     def upload_photo(self, inspection_id: str) -> str:
         buffer = BytesIO()
         image = Image.new("RGB", (10, 20))

@@ -4,6 +4,7 @@ from secrets import token_urlsafe
 
 from fastapi import FastAPI, Request
 from fastapi.exception_handlers import http_exception_handler
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
@@ -13,7 +14,8 @@ from starlette.middleware.sessions import SessionMiddleware
 from app.api.v1.routers import auth, dashboard, findings, health, inspections, photos
 from app.core.config import API_PREFIX, REPO_DIR, Settings, get_settings
 from app.core.error_logging import record_error
-from app.db.demo import seed_demo_areas
+from app.core.error_messages import localize_detail
+from app.db.demo import seed_demo_account, seed_demo_areas
 from app.db.schema import initialize_schema
 from app.db.session import create_database_engine
 from app.services.gemini.vision import VisionError
@@ -28,6 +30,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         try:
             initialize_schema(engine)
             seed_demo_areas(engine)
+            seed_demo_account(engine, settings)
             settings.image_dir.mkdir(parents=True, exist_ok=True)
             application.state.engine = engine
             yield
@@ -48,7 +51,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             message=message,
             provider_status=error.provider_status,
         )
-        return JSONResponse(status_code=error.status_code, content={"detail": message})
+        detail = localize_detail(request, message, vision_reason=error.reason)
+        return JSONResponse(
+            status_code=error.status_code,
+            content={"detail": detail},
+            headers={"Vary": "Accept-Language"},
+        )
 
     @application.exception_handler(HTTPException)
     async def handle_http_error(request: Request, error: HTTPException) -> Response:
@@ -56,13 +64,29 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             await run_in_threadpool(
                 record_error, request, error, error.status_code, "http_server_error"
             )
-        return await http_exception_handler(request, error)
+        if isinstance(error.detail, str):
+            error = HTTPException(
+                error.status_code, localize_detail(request, error.detail), headers=error.headers
+            )
+        response = await http_exception_handler(request, error)
+        response.headers.add_vary_header("Accept-Language")
+        return response
+
+    @application.exception_handler(RequestValidationError)
+    async def handle_invalid_request(request: Request, error: RequestValidationError) -> JSONResponse:
+        # Validation errors must not echo submitted passwords or other raw values.
+        details = [
+            {key: issue[key] for key in ("type", "loc", "msg")}
+            for issue in error.errors()
+        ]
+        return JSONResponse(status_code=422, content={"detail": details})
 
     @application.exception_handler(Exception)
     def handle_unexpected_error(request: Request, error: Exception) -> JSONResponse:
         record_error(request, error, 500, "unexpected_error")
+        detail = localize_detail(request, "Ocurrió un error inesperado en SOMAI.")
         return JSONResponse(
-            status_code=500, content={"detail": "Ocurrió un error inesperado en SOMAI."}
+            status_code=500, content={"detail": detail}, headers={"Vary": "Accept-Language"}
         )
 
     application.add_middleware(
