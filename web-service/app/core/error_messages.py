@@ -18,13 +18,42 @@ ENGLISH_DETAILS = {
     "Las dos fotos deben estar disponibles para cerrar.": "Both photos must be available to close.",
     "El hallazgo ya fue cerrado.": "The finding has already been closed.",
     "No encontramos la inspección.": "We couldn't find the inspection.",
+    "No encontramos el contacto.": "We couldn't find the contact.",
     "Selecciona un área válida.": "Select a valid work area.",
     "La foto supera los 10 MB.": "The photo exceeds 10 MB.",
     "La resolución de la foto es demasiado alta.": "The photo resolution is too high.",
     "Selecciona una foto JPEG, PNG o HEIC válida.": "Select a valid JPEG, PNG, or HEIC photo.",
     "No encontramos la foto.": "We couldn't find the photo.",
     "El archivo de la foto ya no está disponible.": "The photo file is no longer available.",
+    "Escribe un mensaje.": "Enter a message.",
+    "Sube la foto desde Inspecciones.": "Upload the photo from Inspections.",
+    "La conversación venció. Inicia un nuevo chat.": "This conversation expired. Start a new chat.",
+    "El agente de Gemini Enterprise no está configurado.": "The Gemini Enterprise agent is not configured.",
+    "Falta autorizar Google Cloud en el servidor de SOMAI.": "Authorize Google Cloud on the SOMAI server.",
+    "Google Cloud denegó el acceso al agente.": "Google Cloud denied access to the agent.",
+    "Google Cloud no encontró el agente o su aplicación.": "Google Cloud couldn't find the agent or its app.",
+    "Gemini alcanzó su límite de consultas. Intenta en un momento.": "Gemini reached its request limit. Try again shortly.",
+    "Gemini omitió la consulta. Prueba con una pregunta de inspección.": "Gemini skipped the request. Try an inspection question.",
+    "Gemini no pudo completar la consulta. Intenta de nuevo.": "Gemini couldn't complete the request. Try again.",
+    "Gemini no pudo analizar la foto. Intenta de nuevo.": "Gemini couldn't analyze the photo. Try again.",
+    "El agente no devolvió un JSON de inspección válido. Intenta de nuevo.": (
+        "The agent didn't return valid inspection JSON. Try again."
+    ),
+    "El JSON del agente no coincide con las marcas de la foto. Intenta de nuevo.": (
+        "The agent JSON did not match the photo annotations. Try again."
+    ),
     "Ocurrió un error inesperado en SOMAI.": "An unexpected error occurred in SOMAI.",
+    "Confirma el hallazgo antes de enviarlo a Jira.": "Confirm the finding before sending it to Jira.",
+    "Cierra el hallazgo con evidencia y vincula su ticket de Jira.": "Close the finding with evidence and link its Jira ticket.",
+    "Falta configurar la escritura de Jira en el servidor.": "Set up Jira write access on the server.",
+    "El ticket pertenece a otro proyecto de Jira.": "This ticket belongs to a different Jira project.",
+    "Jira no respondió. Intenta de nuevo.": "Jira did not respond. Try again.",
+    "Jira devolvió una respuesta inesperada.": "Jira returned an unexpected response.",
+    "Jira denegó el acceso. Revisa el token y los permisos del proyecto.": "Jira denied access. Check the token and project permissions.",
+    "Jira rechazó la operación. Revisa el proyecto y el flujo de trabajo.": "Jira rejected the operation. Check the project and workflow.",
+    "Jira alcanzó su límite de consultas. Intenta en un momento.": "Jira reached its request limit. Try again shortly.",
+    "Jira aún no confirmó la creación del ticket. Vuelve a verificar.": "Jira has not confirmed ticket creation yet. Check again.",
+    "El flujo de Jira no ofrece una transición a Finalizado.": "The Jira workflow does not offer a transition to Done.",
 }
 
 ENGLISH_VISION_ERRORS = {

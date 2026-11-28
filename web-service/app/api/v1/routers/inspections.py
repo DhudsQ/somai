@@ -1,9 +1,11 @@
 from datetime import datetime
+from pathlib import Path
 from typing import Annotated
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, status
 from sqlalchemy import select
+from sqlalchemy.dialects.sqlite import insert
 
 from app.core.clock import LIMA
 from app.core.security import CurrentUser, require_app_request
@@ -21,6 +23,7 @@ from app.schemas.inspection import (
 from app.services.image_processing.normalize import (
     MAX_UPLOAD_BYTES,
     ImageTooLarge,
+    NormalizedImage,
     UnsupportedImage,
     normalize_photo,
 )
@@ -94,6 +97,30 @@ def read_inspection(
     )
 
 
+@router.post("/with-photo", status_code=201, dependencies=[Depends(require_app_request)])
+def create_with_photo(
+    request: Request,
+    session: DatabaseSession,
+    user: CurrentUser,
+    request_id: Annotated[UUID, Form()],
+    photo: Annotated[UploadFile, File()],
+    area_id: Annotated[str, Form(min_length=1, max_length=40)],
+    description: Annotated[str, Form(max_length=1000)] = "",
+) -> InspectionDetail:
+    if session.get(WorkArea, area_id) is None:
+        raise HTTPException(422, "Selecciona un área válida.")
+    image = read_upload(photo)
+    claimed = session.scalar(
+        insert(Inspection).values(
+            id=request_id, area_id=area_id, inspected_on=datetime.now(LIMA).date(),
+            description=description.strip() or None, created_by=user,
+        ).on_conflict_do_nothing(index_elements=[Inspection.id]).returning(Inspection.id)
+    )
+    if claimed is not None:
+        save_photo(session, request.app.state.settings.image_dir, claimed, image)
+    return read_inspection(request_id, session, user)
+
+
 @router.post(
     "/{inspection_id}/photos",
     status_code=status.HTTP_201_CREATED,
@@ -107,12 +134,18 @@ def upload_photo(
     user: CurrentUser,
 ) -> PhotoRead:
     get_inspection(session, inspection_id, user)
+    return PhotoRead.model_validate(
+        save_photo(session, request.app.state.settings.image_dir, inspection_id, read_upload(photo))
+    )
+
+
+def read_upload(photo: UploadFile) -> NormalizedImage:
     uploaded = photo.file.read(MAX_UPLOAD_BYTES + 1)
     if len(uploaded) > MAX_UPLOAD_BYTES:
         raise HTTPException(status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, "La foto supera los 10 MB.")
 
     try:
-        image = normalize_photo(uploaded)
+        return normalize_photo(uploaded)
     except ImageTooLarge as error:
         raise HTTPException(
             status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, "La resolución de la foto es demasiado alta."
@@ -122,8 +155,11 @@ def upload_photo(
             status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, "Selecciona una foto JPEG, PNG o HEIC válida."
         ) from error
 
+
+
+def save_photo(session: DatabaseSession, image_dir: Path, inspection_id: UUID, image: NormalizedImage) -> Photo:
     record = Photo(id=uuid4(), inspection_id=inspection_id, width=image.width, height=image.height)
-    image_path = request.app.state.settings.image_dir / f"{record.id}.jpg"
+    image_path = image_dir / f"{record.id}.jpg"
     with image_path.open("xb") as output:
         try:
             output.write(image.content)
@@ -137,4 +173,4 @@ def upload_photo(
     except Exception:
         image_path.unlink(missing_ok=True)
         raise
-    return PhotoRead.model_validate(record)
+    return record

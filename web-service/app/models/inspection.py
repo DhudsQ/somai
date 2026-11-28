@@ -58,6 +58,19 @@ class Finding(Base):
     reviewed_by: Mapped[str | None] = mapped_column(String(254))
     reviewed_at: Mapped[datetime | None]
     resolution: Mapped["FindingResolution | None"] = relationship()
+    jira_issue: Mapped["FindingJiraIssue | None"] = relationship()
+    alert_deliveries: Mapped[list["AlertDelivery"]] = relationship()
+
+
+class FindingJiraIssue(Base):
+    __tablename__ = "finding_jira_issues"
+
+    finding_id: Mapped[UUID] = mapped_column(ForeignKey("findings.id"), primary_key=True)
+    cloud_id: Mapped[UUID] = mapped_column(Uuid)
+    project_key: Mapped[str] = mapped_column(String(40))
+    site: Mapped[str] = mapped_column(String(100))
+    issue_key: Mapped[str | None] = mapped_column(String(60))
+    done: Mapped[bool] = mapped_column(default=False)
 
 
 class FindingResolution(Base):

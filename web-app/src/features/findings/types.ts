@@ -25,6 +25,15 @@ interface HazardSuggestion extends HazardDetails {
   suggested_priority: "high" | "medium" | "low" | "unknown";
   evidence_quality: "clear" | "partial" | "ambiguous";
   possible_consequences: string[];
+  suggested_controls: string[];
+}
+
+export type DeliveryState = "PENDING" | "SENDING" | "SENT" | "FAILED" | "NEEDS_SETUP"
+  | "WAITING_CONTACTS" | "UNCERTAIN" | "SKIPPED";
+
+export interface AlertDelivery {
+  channel: "jira" | "gmail";
+  state: DeliveryState;
 }
 
 export interface Finding {
@@ -33,6 +42,8 @@ export interface Finding {
   suggestion: HazardSuggestion;
   review: HazardDetails | null;
   resolution: { evidence_photo_id: string } | null;
+  jira_issue: { site: string; issue_key: string | null; done: boolean } | null;
+  alert_deliveries: AlertDelivery[];
 }
 
 export interface PhotoAnalysis {
@@ -40,8 +51,10 @@ export interface PhotoAnalysis {
   result: {
     image_quality: "adequate" | "insufficient";
     summary: string;
+    hazards: HazardSuggestion[];
     additional_evidence_required: string[];
     limitations: string[];
+    requires_human_review: true;
   };
   findings: Finding[];
 }

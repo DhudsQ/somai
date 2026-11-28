@@ -40,6 +40,7 @@ def provider_schema() -> dict:
         if isinstance(value, dict):
             value.pop("minLength", None)
             value.pop("maxLength", None)
+            value.pop("default", None)
             for child in value.values():
                 remove_text_constraints(child)
         elif isinstance(value, list):

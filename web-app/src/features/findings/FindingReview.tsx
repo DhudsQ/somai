@@ -22,7 +22,7 @@ const statusLabels = {
 
 export function FindingReview({ finding, photo, photos, onReview }: FindingReviewProps) {
   const { t } = usePreferences();
-  const { suggestion, review, resolution, status } = finding;
+  const { suggestion, review, resolution, status, jira_issue: jiraIssue } = finding;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -54,6 +54,18 @@ export function FindingReview({ finding, photo, photos, onReview }: FindingRevie
     }
   }
 
+  async function syncJira(action: "create" | "complete") {
+    setBusy(true);
+    setError("");
+    try {
+      onReview(await request<Finding>(`/findings/${finding.id}/jira/${action}`, { method: "POST" }));
+    } catch (error) {
+      setError(errorMessage(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   if (status !== "DRAFT") {
     const details = review ?? suggestion;
     return (
@@ -77,6 +89,34 @@ export function FindingReview({ finding, photo, photos, onReview }: FindingRevie
           >
             {t("viewClosureEvidence")}
           </a>
+        )}
+        {status !== "DISMISSED" && (
+          <div className="grid justify-items-start gap-2 border-t border-line pt-3">
+            {jiraIssue?.issue_key ? (
+              <p>
+                <a
+                  className="font-semibold text-accent underline"
+                  href={`https://${jiraIssue.site}/browse/${jiraIssue.issue_key}`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  {jiraIssue.issue_key}
+                </a>
+                {" · "}{t(jiraIssue.done ? "jiraDone" : "jiraPending")}
+              </p>
+            ) : (
+              <button className="button" type="button" disabled={busy} onClick={() => syncJira("create")}>
+                {t(jiraIssue ? "jiraVerify" : "jiraCreate")}
+              </button>
+            )}
+            {status === "CLOSED" && jiraIssue?.issue_key && !jiraIssue.done && (
+              <button className="button" type="button" disabled={busy} onClick={() => syncJira("complete")}>
+                {t("jiraComplete")}
+              </button>
+            )}
+            {busy && <p role="status">{t("jiraWorking")}</p>}
+            {error && <p className="error-message" role="alert">{error}</p>}
+          </div>
         )}
       </div>
     );

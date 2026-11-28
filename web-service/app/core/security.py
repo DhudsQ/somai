@@ -1,3 +1,4 @@
+from secrets import token_urlsafe
 from typing import Annotated
 
 from fastapi import Depends, Header, HTTPException, Request, status
@@ -37,6 +38,7 @@ def get_current_user(account: CurrentAccount) -> str:
 def start_account_session(request: Request, account: DemoAccount) -> None:
     request.session.clear()
     request.session["account_version"] = account.session_version
+    request.session["chat_scope"] = token_urlsafe(16)
 
 
 CurrentUser = Annotated[str, Depends(get_current_user)]

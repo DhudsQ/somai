@@ -1,5 +1,7 @@
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
+from uuid import UUID
 
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -25,6 +27,22 @@ class Settings(BaseSettings):
     session_https_only: bool = False
     gemini_model: str | None = None
     gemini_api_key: SecretStr | None = None
+    gemini_enterprise_project: str | None = None
+    gemini_enterprise_location: Literal["global", "us", "eu"] = "global"
+    gemini_enterprise_app: str | None = None
+    gemini_enterprise_agent_id: str | None = None
+    gemini_chat_vision_model: str = "gemini-3.5-flash"
+    jira_site: str | None = None
+    jira_cloud_id: UUID | None = None
+    jira_project_key: str | None = None
+    jira_issue_type_id: str | None = None
+    jira_done_status_id: str | None = None
+    jira_email: str | None = None
+    jira_api_token: SecretStr | None = None
+    jira_token_type: Literal["scoped", "unscoped"] = "scoped"
+    alert_dispatch_enabled: bool = True
+    gmail_sender: str | None = None
+    gmail_app_password: SecretStr | None = None
 
     @property
     def login_enabled(self) -> bool:

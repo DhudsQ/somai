@@ -7,6 +7,8 @@ import type { UserProfile } from "../features/profile/types";
 const sections = [
   { page: "home", icon: "home" },
   { page: "inspections", icon: "assignment" },
+  { page: "contacts", icon: "contacts" },
+  { page: "agentChat", icon: "chat" },
   { page: "settings", icon: "settings" },
 ] as const;
 

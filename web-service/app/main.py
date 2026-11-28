@@ -1,3 +1,4 @@
+import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from secrets import token_urlsafe
@@ -11,7 +12,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException
 from starlette.middleware.sessions import SessionMiddleware
 
-from app.api.v1.routers import auth, dashboard, findings, health, inspections, photos
+from app.api.v1.routers import auth, chat, contacts, dashboard, findings, health, inspections, photos
 from app.core.config import API_PREFIX, REPO_DIR, Settings, get_settings
 from app.core.error_logging import record_error
 from app.core.error_messages import localize_detail
@@ -19,6 +20,7 @@ from app.db.demo import seed_demo_account, seed_demo_areas
 from app.db.schema import initialize_schema
 from app.db.session import create_database_engine
 from app.services.gemini.vision import VisionError
+from app.services.notifications import watch_alerts
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -27,14 +29,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         engine = create_database_engine(settings)
+        stop = asyncio.Event()
+        alert_worker = None
         try:
             initialize_schema(engine)
             seed_demo_areas(engine)
             seed_demo_account(engine, settings)
             settings.image_dir.mkdir(parents=True, exist_ok=True)
             application.state.engine = engine
+            if settings.alert_dispatch_enabled:
+                alert_worker = asyncio.create_task(watch_alerts(engine, settings, stop))
             yield
         finally:
+            if alert_worker:
+                stop.set()
+                await alert_worker
             engine.dispose()
 
     application = FastAPI(title="SOMAI API", lifespan=lifespan)
@@ -102,7 +111,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         https_only=settings.session_https_only,
     )
 
-    for module in (health, auth, dashboard, inspections, photos, findings):
+    for module in (health, auth, dashboard, inspections, photos, findings, contacts, chat):
         application.include_router(module.router, prefix=API_PREFIX)
 
     frontend = REPO_DIR / "web-app" / "dist"

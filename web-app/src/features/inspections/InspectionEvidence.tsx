@@ -1,26 +1,26 @@
 import { useEffect, useState } from "react";
-import type { ChangeEvent } from "react";
 import { usePreferences } from "../../app/preferences";
 import { errorMessage, request } from "../../services/api";
 import { PhotoReview } from "../findings/PhotoReview";
+import { MAX_UPLOAD_BYTES, PhotoPicker } from "./PhotoPicker";
 import type { InspectionDetail, Photo } from "./types";
 
 interface InspectionEvidenceProps {
   inspectionId: string;
+  initialDetail?: InspectionDetail;
 }
 
-const ACCEPTED_IMAGES = "image/jpeg,image/png,image/heic,image/heif,.heic,.heif";
-const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
-
-export function InspectionEvidence({ inspectionId }: InspectionEvidenceProps) {
+export function InspectionEvidence({ inspectionId, initialDetail }: InspectionEvidenceProps) {
   const { t } = usePreferences();
-  const [inspection, setInspection] = useState<InspectionDetail | null>(null);
-  const [activePhoto, setActivePhoto] = useState<Photo | null>(null);
+  const [inspection, setInspection] = useState<InspectionDetail | null>(initialDetail ?? null);
+  const [activePhoto, setActivePhoto] = useState<Photo | null>(initialDetail?.photos[0] ?? null);
+  const [newPhotoId, setNewPhotoId] = useState<string | null>(initialDetail?.photos[0]?.id ?? null);
   const [error, setError] = useState("");
   const [uploading, setUploading] = useState(false);
   const [loadVersion, setLoadVersion] = useState(0);
 
   useEffect(() => {
+    if (initialDetail) return;
     const controller = new AbortController();
     request<InspectionDetail>(`/inspections/${inspectionId}`, { signal: controller.signal })
       .then((detail) => {
@@ -31,12 +31,9 @@ export function InspectionEvidence({ inspectionId }: InspectionEvidenceProps) {
         if (!controller.signal.aborted) setError(errorMessage(error));
       });
     return () => controller.abort();
-  }, [inspectionId, loadVersion]);
+  }, [initialDetail, inspectionId, loadVersion]);
 
-  async function upload(event: ChangeEvent<HTMLInputElement>) {
-    const photo = event.currentTarget.files?.[0];
-    event.currentTarget.value = "";
-    if (!photo) return;
+  async function upload(photo: File) {
     if (photo.size > MAX_UPLOAD_BYTES) {
       setError(t("photoSizeLimit"));
       return;
@@ -52,6 +49,7 @@ export function InspectionEvidence({ inspectionId }: InspectionEvidenceProps) {
         body: form,
       });
       setInspection((current) => current && { ...current, photos: [...current.photos, uploaded] });
+      setNewPhotoId(uploaded.id);
       setActivePhoto(uploaded);
     } catch (error) {
       setError(errorMessage(error));
@@ -67,30 +65,10 @@ export function InspectionEvidence({ inspectionId }: InspectionEvidenceProps) {
       {inspection ? (
         <>
           {inspection.description && <p className="text-sm text-muted">{inspection.description}</p>}
-          <div className="flex flex-wrap gap-2">
-            <label className="button cursor-pointer focus-within:outline-2 focus-within:outline-accent">
-              {t("takePhoto")}
-              <input
-                accept="image/*"
-                capture="environment"
-                className="sr-only"
-                disabled={uploading}
-                onChange={upload}
-                type="file"
-              />
-            </label>
-            <label className="button cursor-pointer focus-within:outline-2 focus-within:outline-accent">
-              {t("uploadFromGallery")}
-              <input
-                accept={ACCEPTED_IMAGES}
-                className="sr-only"
-                disabled={uploading}
-                onChange={upload}
-                type="file"
-              />
-            </label>
-          </div>
-          <p className="text-xs text-muted">{t("acceptedPhotos")}</p>
+          <details className="rounded-lg border border-line p-3">
+            <summary className="cursor-pointer text-sm font-semibold">{t("addInspectionEvidence")}</summary>
+            <div className="mt-3"><PhotoPicker disabled={uploading} onPick={upload} /></div>
+          </details>
           {uploading && <p role="status">{t("savingPhoto")}</p>}
           {inspection.photos.length > 1 && (
             <label className="field">
@@ -108,7 +86,7 @@ export function InspectionEvidence({ inspectionId }: InspectionEvidenceProps) {
             </label>
           )}
           {activePhoto
-            ? <PhotoReview photo={activePhoto} photos={inspection.photos} key={activePhoto.id} />
+            ? <PhotoReview photo={activePhoto} photos={inspection.photos} analyzeOnLoad={activePhoto.id === newPhotoId} key={activePhoto.id} />
             : <p className="text-sm text-muted">{t("attachPhotoForAnalysis")}</p>}
         </>
       ) : error ? (

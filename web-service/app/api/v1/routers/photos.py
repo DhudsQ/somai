@@ -12,7 +12,8 @@ from app.db.demo import DEMO_ACTIVITY, DEMO_REGION
 from app.db.session import DatabaseSession
 from app.models.inspection import Finding, Inspection, Photo, VisionAnalysis, WorkArea
 from app.schemas.vision import AnalysisRead, FindingRead, VisionResult
-from app.services.gemini import vision
+from app.services.gemini import enterprise, vision
+from app.services.notifications import enqueue_alert
 
 router = APIRouter(prefix="/photos", tags=["Photos"])
 
@@ -44,7 +45,7 @@ def read_stored_analysis(
 ) -> AnalysisRead:
     findings = session.scalars(
         select(Finding)
-        .options(selectinload(Finding.resolution))
+        .options(selectinload(Finding.resolution), selectinload(Finding.jira_issue), selectinload(Finding.alert_deliveries))
         .where(Finding.photo_id == analysis.photo_id)
         .order_by(Finding.id)
     ).all()
@@ -92,20 +93,30 @@ def analyze_photo(
     # Release the read transaction before waiting on the external provider.
     session.rollback()
     settings = request.app.state.settings
-    result = vision.analyze_photo(settings, image_file(request, photo_id).read_bytes(), context)
+    image = image_file(request, photo_id).read_bytes()
+    if settings.gemini_enterprise_agent_id:
+        try:
+            result = enterprise.analyze_inspection(settings, image, context)
+        except enterprise.AgentError as error:
+            raise HTTPException(error.status_code, str(error)) from error
+        model = f"SAFECHAMBA / {settings.gemini_enterprise_agent_id}"
+    else:
+        result = vision.analyze_photo(settings, image, context)
+        model = settings.gemini_model
 
     # Claim the result and create its drafts atomically, even after concurrent retries.
     claimed_photo = session.scalar(
         insert(VisionAnalysis)
-        .values(photo_id=photo_id, model=settings.gemini_model, result=result.model_dump(mode="json"))
+        .values(photo_id=photo_id, model=model, result=result.model_dump(mode="json"))
         .on_conflict_do_nothing(index_elements=[VisionAnalysis.photo_id])
         .returning(VisionAnalysis.photo_id)
     )
     if claimed_photo is not None:
-        session.add_all(
-            Finding(photo_id=photo_id, suggestion=hazard.model_dump(mode="json"))
-            for hazard in result.hazards
-        )
+        for hazard in result.hazards:
+            finding = Finding(photo_id=photo_id, suggestion=hazard.model_dump(mode="json"))
+            if settings.alert_dispatch_enabled:
+                enqueue_alert(finding, result, hazard)
+            session.add(finding)
     session.commit()
     analysis = session.get_one(VisionAnalysis, photo_id)
     return read_stored_analysis(session, analysis)

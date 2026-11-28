@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
+import { AgentChat } from "../features/chat/AgentChat";
+import { Contacts } from "../features/contacts/Contacts";
 import { Dashboard } from "../features/dashboard/Dashboard";
 import { InspectionWorkspace } from "../features/inspections/InspectionWorkspace";
 import { Profile } from "../features/profile/Profile";
@@ -84,6 +86,10 @@ export function App() {
           <Dashboard firstName={user.first_name} onOpenInspections={() => navigate("inspections")} />
         )}
         {page === "inspections" && <InspectionWorkspace />}
+        {page === "contacts" && <Contacts />}
+        <div hidden={page !== "agentChat"}>
+          <AgentChat onOpenInspections={() => navigate("inspections")} />
+        </div>
         {page === "settings" && <Settings />}
         {page === "profile" && <Profile user={user} onSaved={setUser} />}
       </AppLayout>

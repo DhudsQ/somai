@@ -4,15 +4,15 @@ De la evidencia a la prevención. Copiloto web de inspecciones SST para almacene
 
 ## Estado del MVP
 
-El MVP permite acceder con una cuenta SOMAI de demostración, guardar una inspección seleccionando su área, subir evidencias JPEG, PNG o HEIC, y revisar borradores generados mediante Structured Outputs. Los recuadros se muestran sobre el mismo JPEG orientado que recibe Gemini. Confirmar o descartar un hallazgo no altera la sugerencia original.
+El MVP permite acceder con una cuenta SOMAI de demostración, empezar una inspección con una foto JPEG, PNG o HEIC, seleccionar un área y añadir una descripción opcional. El historial se abre junto al título de Inspecciones. Los recuadros permanecen alineados con el JPEG orientado que recibe Gemini y muestran el hallazgo al pasar el cursor, enfocarlos o tocarlos. El sombreado identifica el nivel de peligro. Confirmar o descartar un hallazgo conserva la sugerencia original.
 
 Inicio muestra las detecciones de Gemini de la semana (lunes a domingo), el mes o el año en horario de Lima, más las fotos recientes subidas desde Inspecciones. Los tiempos se calculan desde la detección hasta el cierre; para análisis anteriores a esta función se utiliza la fecha de carga de la foto original. El cierre requiere que el especialista apruebe una foto posterior de la misma inspección al compararla con la original.
 
-La integración de visión usa Gemini Developer API. Requiere credenciales y un modelo habilitado; las pruebas locales no validan el acceso a un proveedor real. Aún faltan las cámaras y la captura automática, las consultas MTPE mediante Function Calling, RAG con el manual IPERC y las acciones correctivas.
+En Inspecciones, la foto se analiza al subirla. El backend envía la imagen a un modelo de Vertex AI con Structured Outputs; luego pasa ese análisis estructurado al agente de Gemini Enterprise por StreamAssist para que devuelva el JSON de inspección. StreamAssist entrega texto, así que el backend comprueba que el texto sea JSON válido y lo valida con Pydantic antes de guardarlo y dibujar los recuadros. El agente recibe el análisis estructurado, no los bytes de la foto. El JSON validado se puede consultar en **Ver JSON del análisis**. Las instalaciones sin el agente configurado pueden usar Gemini Developer API. Aún faltan las cámaras y la captura automática, las consultas MTPE mediante Function Calling, RAG con el manual IPERC y las acciones correctivas.
 
 Reglas del MVP acordadas:
 
-- Para guardar una inspección basta con seleccionar el área. La descripción es opcional y, si no se indica fecha, el backend usa la fecha de Lima.
+- El flujo de Inspecciones requiere una foto y un área. La descripción es opcional y el backend usa la fecha de Lima.
 - Un hallazgo admite una acción correctiva activa a la vez.
 - Con evidencia posterior insuficiente, el hallazgo sigue abierto hasta que el especialista apruebe nueva evidencia comparable.
 
@@ -30,7 +30,7 @@ Copy-Item .env.example .env
 .\.venv\Scripts\python.exe -c "from secrets import token_urlsafe; print(token_urlsafe(32))"
 ```
 
-Completa `DEMO_EMAIL`, `DEMO_PASSWORD_HASH` y `SESSION_SECRET` en `web-service/.env` con el correo demo y los dos valores generados. Para probar visión, configura también `GEMINI_API_KEY` y `GEMINI_MODEL` con un modelo que admita imágenes y Structured Outputs. No compartas ni hagas commit de `.env`.
+Completa `DEMO_EMAIL`, `DEMO_PASSWORD_HASH` y `SESSION_SECRET` en `web-service/.env` con el correo demo y los dos valores generados. Para usar Gemini Developer API sin el agente, configura `GEMINI_API_KEY` y `GEMINI_MODEL` con un modelo que admita imágenes y Structured Outputs. No compartas ni hagas commit de `.env`.
 
 El correo y el hash del `.env` se usan para crear la cuenta en el primer inicio. Después, los cambios de nombre, correo y contraseña se hacen desde **Perfil** y se guardan en SQLite. Los cambios de correo o contraseña cierran las demás sesiones de la cuenta. El idioma y el tema se conservan en cada navegador.
 
@@ -51,6 +51,24 @@ La web de desarrollo se abre en `http://localhost:5173`; Vite redirige `/api` a 
 
 Para servir web y API juntas, ejecuta `npm.cmd run build` en `web-app` y reinicia FastAPI. Abre `http://localhost:8000`. Para pruebas remotas, utiliza una URL HTTPS que apunte a esa instancia y configura `SESSION_HTTPS_ONLY=true`. Usa únicamente una cuenta demo y fotografías autorizadas.
 
+## Chat del agente
+
+Abre **Chat del agente** para consultar Jira y hacer preguntas de seguimiento. Las variables `GEMINI_ENTERPRISE_*` de `web-service/.env.example` apuntan al agente SAFECHAMBA. El backend se autentica con las credenciales predeterminadas de Google Cloud (ADC).
+
+Para desarrollo local, ejecuta `gcloud auth application-default login` con la cuenta autorizada en Gemini Enterprise. La cuenta necesita acceso al agente, a Discovery Engine y a Vertex AI. `GEMINI_CHAT_VISION_MODEL` selecciona el modelo de Vertex AI que observa las fotos. El chat y la etapa de generación del JSON de inspección invocan al agente mediante [StreamAssist](https://docs.cloud.google.com/gemini/enterprise/docs/invoke-agent-streamassist); la llamada de StreamAssist no aplica por sí misma un esquema JSON estricto.
+
+## Jira desde Inspecciones
+
+Un análisis nuevo con prioridad alta, evidencia clara, imagen adecuada y un recuadro válido envía el hallazgo automáticamente a Jira y Gmail. SOMAI vincula el hallazgo a una tarea pendiente en `KAN` y muestra el estado de cada envío. Puedes enviar otros hallazgos a Jira con **Crear ticket en Jira** después de confirmarlos. Tras cerrar un hallazgo con una foto posterior aprobada, **Marcar realizado en Jira** mueve su ticket a **Finalizado**.
+
+SOMAI realiza los cambios directamente con la API de Jira Cloud. Configura las variables `JIRA_*` de `web-service/.env.example` con el correo de Atlassian y el token. Usa `JIRA_TOKEN_TYPE=scoped` para un token con alcances o `JIRA_TOKEN_TYPE=unscoped` para un token sin alcances. La cuenta necesita permisos para crear y mover tickets en `KAN`. [Tokens de API de Atlassian](https://support.atlassian.com/atlassian-account/docs/manage-api-tokens-for-your-atlassian-account).
+
+## Contactos y Gmail
+
+Agrega los destinatarios desde **Contactos**. Configura `GMAIL_SENDER` y `GMAIL_APP_PASSWORD` en `web-service/.env` y reinicia el backend. El envío usa Gmail SMTP con STARTTLS en el puerto 587. La contraseña de aplicación se genera en la cuenta remitente con la verificación en dos pasos activa. [Contraseñas de aplicación de Google](https://support.google.com/accounts/answer/185833).
+
+Los envíos se guardan en SQLite y se procesan en segundo plano. Para una instancia de prueba, puedes configurar `ALERT_DISPATCH_ENABLED=false` para analizar las fotos sin crear tickets ni enviar correos.
+
 ## Verificación
 
 ```powershell
@@ -61,7 +79,7 @@ Para servir web y API juntas, ejecuta `npm.cmd run build` en `web-app` y reinici
 npm.cmd run build
 ```
 
-Las pruebas de integración usan SQLite temporal y sustituyen la llamada a Gemini cuando comprueban la persistencia y revisión de un análisis. Para verificar el proveedor, inicia el servicio con las credenciales válidas, sube una fotografía autorizada y ejecuta **Analizar con Gemini**.
+Las pruebas de integración usan SQLite temporal y simulan las llamadas externas. Para verificar el agente, inicia el servicio con las credenciales válidas y sube una fotografía autorizada en **Inspecciones**.
 
 ## Registro de errores
 

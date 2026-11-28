@@ -1,7 +1,7 @@
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
 Category = Literal[
     "FIRE", "ELECTRICAL", "MECHANICAL", "ERGONOMIC", "STORAGE",
@@ -37,6 +37,7 @@ class HazardSuggestion(HazardDetails):
     suggested_priority: Literal["high", "medium", "low", "unknown"]
     evidence_quality: Literal["clear", "partial", "ambiguous"]
     possible_consequences: list[ShortText] = Field(max_length=3)
+    suggested_controls: list[ShortText] = Field(default_factory=list, max_length=4)
 
 
 class VisionResult(BaseModel):
@@ -47,6 +48,14 @@ class VisionResult(BaseModel):
     hazards: list[HazardSuggestion] = Field(max_length=6)
     additional_evidence_required: list[ShortText] = Field(max_length=4)
     limitations: list[ShortText] = Field(max_length=4)
+    requires_human_review: bool = True
+
+    @field_validator("requires_human_review")
+    @classmethod
+    def require_human_review(cls, value: bool) -> bool:
+        if not value:
+            raise ValueError("A specialist must review every inspection analysis")
+        return value
 
 
 class FindingReview(BaseModel):
@@ -69,6 +78,21 @@ class FindingResolutionRead(BaseModel):
     evidence_photo_id: UUID
 
 
+class FindingJiraRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    site: str
+    issue_key: str | None
+    done: bool
+
+
+class AlertDeliveryRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    channel: Literal["jira", "gmail"]
+    state: Literal["PENDING", "SENDING", "SENT", "FAILED", "NEEDS_SETUP", "WAITING_CONTACTS", "UNCERTAIN", "SKIPPED"]
+
+
 class FindingRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -77,6 +101,8 @@ class FindingRead(BaseModel):
     suggestion: HazardSuggestion
     review: HazardDetails | None
     resolution: FindingResolutionRead | None
+    jira_issue: FindingJiraRead | None = None
+    alert_deliveries: list[AlertDeliveryRead] = Field(default_factory=list)
 
 
 class AnalysisRead(BaseModel):
