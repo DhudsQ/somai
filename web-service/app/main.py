@@ -10,11 +10,12 @@ from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException
 from starlette.middleware.sessions import SessionMiddleware
 
-from app.api.v1.routers import auth, findings, health, inspections, photos
+from app.api.v1.routers import auth, dashboard, findings, health, inspections, photos
 from app.core.config import API_PREFIX, REPO_DIR, Settings, get_settings
 from app.core.error_logging import record_error
 from app.db.demo import seed_demo_areas
-from app.db.session import Base, create_database_engine
+from app.db.schema import initialize_schema
+from app.db.session import create_database_engine
 from app.services.gemini.vision import VisionError
 
 
@@ -25,7 +26,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         engine = create_database_engine(settings)
         try:
-            Base.metadata.create_all(engine)
+            initialize_schema(engine)
             seed_demo_areas(engine)
             settings.image_dir.mkdir(parents=True, exist_ok=True)
             application.state.engine = engine
@@ -77,7 +78,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         https_only=settings.session_https_only,
     )
 
-    for module in (health, auth, inspections, photos, findings):
+    for module in (health, auth, dashboard, inspections, photos, findings):
         application.include_router(module.router, prefix=API_PREFIX)
 
     frontend = REPO_DIR / "web-app" / "dist"

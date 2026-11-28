@@ -2,8 +2,9 @@ from datetime import date, datetime
 from uuid import UUID, uuid4
 
 from sqlalchemy import JSON, Date, ForeignKey, String, Text, Uuid, func
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from app.core.clock import utc_now
 from app.db.session import Base
 
 
@@ -32,7 +33,9 @@ class Photo(Base):
     inspection_id: Mapped[UUID] = mapped_column(ForeignKey("inspections.id"), index=True)
     width: Mapped[int]
     height: Mapped[int]
-    created_at: Mapped[datetime] = mapped_column(server_default=func.current_timestamp())
+    created_at: Mapped[datetime] = mapped_column(
+        default=utc_now, server_default=func.current_timestamp()
+    )
 
 
 class VisionAnalysis(Base):
@@ -41,6 +44,7 @@ class VisionAnalysis(Base):
     photo_id: Mapped[UUID] = mapped_column(ForeignKey("photos.id"), primary_key=True)
     model: Mapped[str] = mapped_column(String(100))
     result: Mapped[dict] = mapped_column(JSON)
+    detected_at: Mapped[datetime | None] = mapped_column(default=utc_now)
 
 
 class Finding(Base):
@@ -53,3 +57,13 @@ class Finding(Base):
     status: Mapped[str] = mapped_column(String(24), default="DRAFT")
     reviewed_by: Mapped[str | None] = mapped_column(String(254))
     reviewed_at: Mapped[datetime | None]
+    resolution: Mapped["FindingResolution | None"] = relationship()
+
+
+class FindingResolution(Base):
+    __tablename__ = "finding_resolutions"
+
+    finding_id: Mapped[UUID] = mapped_column(ForeignKey("findings.id"), primary_key=True)
+    evidence_photo_id: Mapped[UUID] = mapped_column(ForeignKey("photos.id"))
+    resolved_by: Mapped[str] = mapped_column(String(254))
+    resolved_at: Mapped[datetime] = mapped_column(default=utc_now)

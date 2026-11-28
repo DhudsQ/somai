@@ -1,7 +1,7 @@
-from datetime import date
+from datetime import UTC, date, datetime
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_serializer
 
 
 class InspectionCreate(BaseModel):
@@ -27,6 +27,11 @@ class PhotoRead(BaseModel):
     id: UUID
     width: int
     height: int
+    created_at: datetime
+
+    @field_serializer("created_at")
+    def serialize_created_at(self, value: datetime) -> str:
+        return value.replace(tzinfo=UTC).isoformat(timespec="microseconds")
 
 
 class InspectionDetail(InspectionRead):

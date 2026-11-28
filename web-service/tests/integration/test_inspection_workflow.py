@@ -1,20 +1,23 @@
 import json
 from contextlib import ExitStack
-from datetime import datetime
+from datetime import date, datetime
 from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
+from uuid import UUID
 
 from fastapi.testclient import TestClient
 from google.genai.errors import ClientError
 from PIL import Image
 from pwdlib import PasswordHash
 from pydantic import SecretStr
+from sqlalchemy import update
 
 from app.core.config import Settings
 from app.main import create_app
+from app.models.inspection import Photo, VisionAnalysis
 from app.schemas.vision import VisionResult
 
 APP_HEADER = {"X-Safechamba-Request": "1"}
@@ -219,3 +222,108 @@ class InspectionWorkflowTests(TestCase):
             review_path, json={"decision": "dismiss", "details": details}, headers=APP_HEADER
         )
         self.assertEqual(stale.status_code, 409)
+
+    def test_dashboard_counts_detections_and_measures_approved_closure(self) -> None:
+        self.assertEqual(self.client.get("/api/dashboard/alerts").status_code, 401)
+        self.assertEqual(self.client.get("/api/dashboard/photos").status_code, 401)
+        self.login(self.client)
+        inspection_id = self.create_inspection()
+        original = self.upload_photo(inspection_id)
+        evidence = self.upload_photo(inspection_id)
+        older_photo = self.upload_photo(self.create_inspection())
+        hazard = {
+            "title": "Obstruction",
+            "category": "FIRE",
+            "observation": "Boxes near a door",
+            "inference": "Passage may be blocked",
+            "box_2d": None,
+        }
+        result = VisionResult.model_validate({
+            "image_quality": "adequate",
+            "summary": "Test fixture",
+            "hazards": [{
+                **hazard,
+                "suggested_priority": "high",
+                "evidence_quality": "clear",
+                "possible_consequences": [],
+            }],
+            "additional_evidence_required": [],
+            "limitations": [],
+        })
+        with patch("app.services.gemini.vision.analyze_photo", return_value=result):
+            draft = self.client.post(f"/api/photos/{original}/analyze", headers=APP_HEADER)
+            legacy = self.client.post(f"/api/photos/{older_photo}/analyze", headers=APP_HEADER)
+        self.assertEqual(draft.status_code, 200, draft.text)
+        self.assertEqual(legacy.status_code, 200, legacy.text)
+        with self.client.app.state.engine.begin() as connection:
+            connection.execute(
+                update(VisionAnalysis)
+                .where(VisionAnalysis.photo_id == UUID(original))
+                .values(detected_at=datetime(2026, 11, 23, 5))
+            )
+            connection.execute(
+                update(VisionAnalysis).where(VisionAnalysis.photo_id == UUID(older_photo))
+                .values(detected_at=None)
+            )
+            connection.execute(
+                update(Photo).where(Photo.id == UUID(older_photo))
+                .values(created_at=datetime(2026, 11, 23, 4, 59, 59))
+            )
+        close = f"/api/findings/{draft.json()['findings'][0]['id']}"
+        approved = {"evidence_photo_id": evidence, "evidence_approved": True}
+        self.assertEqual(
+            self.client.post(f"{close}/close", json=approved, headers=APP_HEADER).status_code, 409
+        )
+        review = self.client.patch(
+            close, json={"decision": "confirm", "details": hazard}, headers=APP_HEADER
+        )
+        self.assertEqual(review.status_code, 200, review.text)
+        for invalid in (
+            {**approved, "evidence_photo_id": original},
+            {**approved, "evidence_photo_id": older_photo},
+            {**approved, "evidence_approved": False},
+        ):
+            response = self.client.post(f"{close}/close", json=invalid, headers=APP_HEADER)
+            self.assertEqual(response.status_code, 422, response.text)
+
+        with patch("app.api.v1.routers.findings.utc_now", return_value=datetime(2026, 11, 24, 7)):
+            resolved = self.client.post(f"{close}/close", json=approved, headers=APP_HEADER)
+        self.assertEqual(resolved.status_code, 200, resolved.text)
+        self.assertEqual(resolved.json()["status"], "CLOSED")
+        self.assertEqual(resolved.json()["resolution"]["evidence_photo_id"], evidence)
+        retry = self.client.post(f"{close}/close", json=approved, headers=APP_HEADER)
+        self.assertEqual(retry.json(), resolved.json())
+        reloaded = self.client.get(f"/api/photos/{original}/analysis")
+        self.assertEqual(reloaded.json()["findings"][0], resolved.json())
+
+        with patch("app.api.v1.routers.dashboard.datetime", wraps=datetime) as clock:
+            clock.now.return_value = datetime(2026, 11, 28, 12)
+            for period, alerts, bucket_count, first_detection_date in (
+                ("week", 1, 7, date(2026, 11, 23)),
+                ("month", 2, 30, date(2026, 11, 23)),
+                ("year", 2, 12, date(2026, 11, 1)),
+            ):
+                with self.subTest(period=period):
+                    response = self.client.get(f"/api/dashboard/alerts?period={period}")
+                    self.assertEqual(response.status_code, 200, response.text)
+                    summary = response.json()
+                    self.assertEqual(summary["alerts"], alerts)
+                    self.assertEqual(summary["resolved"], 1)
+                    self.assertEqual(summary["average_resolution_seconds"], 26 * 60 * 60)
+                    self.assertEqual(len(summary["buckets"]), bucket_count)
+                    closed_bucket, = [bucket for bucket in summary["buckets"] if bucket["resolved"]]
+                    self.assertEqual(closed_bucket["date"], first_detection_date.isoformat())
+        recent = self.client.get("/api/dashboard/photos")
+        self.assertEqual(recent.status_code, 200, recent.text)
+        self.assertEqual(
+            {photo["id"] for photo in recent.json()}, {original, evidence, older_photo}
+        )
+
+    def test_existing_database_gains_detection_timestamp_on_startup(self) -> None:
+        with self.client.app.state.engine.begin() as connection:
+            connection.exec_driver_sql("ALTER TABLE vision_analyses DROP COLUMN detected_at")
+        with TestClient(create_app(self.settings)) as client:
+            self.login(client)
+            result = client.get("/api/dashboard/alerts")
+            self.assertEqual(result.status_code, 200, result.text)
+            self.assertEqual(result.json()["alerts"], 0)

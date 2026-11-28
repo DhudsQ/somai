@@ -56,13 +56,27 @@ class FindingReview(BaseModel):
     details: HazardDetails
 
 
+class FindingClose(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    evidence_photo_id: UUID
+    evidence_approved: Literal[True]
+
+
+class FindingResolutionRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    evidence_photo_id: UUID
+
+
 class FindingRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: UUID
-    status: Literal["DRAFT", "OPEN", "DISMISSED"]
+    status: Literal["DRAFT", "OPEN", "DISMISSED", "CLOSED"]
     suggestion: HazardSuggestion
     review: HazardDetails | None
+    resolution: FindingResolutionRead | None
 
 
 class AnalysisRead(BaseModel):

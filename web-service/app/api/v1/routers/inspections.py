@@ -1,10 +1,11 @@
-from datetime import datetime, timedelta, timezone
+from datetime import datetime
 from typing import Annotated
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile, status
 from sqlalchemy import select
 
+from app.core.clock import LIMA
 from app.core.security import CurrentUser, require_app_request
 from app.db.demo import DEMO_ACTIVITY, DEMO_COMPANY, DEMO_REGION, DEMO_SITE
 from app.db.session import DatabaseSession
@@ -25,7 +26,6 @@ from app.services.image_processing.normalize import (
 )
 
 router = APIRouter(prefix="/inspections", tags=["Inspections"])
-LIMA = timezone(timedelta(hours=-5))
 
 
 def get_inspection(session: DatabaseSession, inspection_id: UUID, user: str) -> Inspection:

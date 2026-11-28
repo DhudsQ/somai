@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import FileResponse
 from sqlalchemy import select
 from sqlalchemy.dialects.sqlite import insert
+from sqlalchemy.orm import selectinload
 
 from app.core.security import CurrentUser, require_app_request
 from app.db.demo import DEMO_ACTIVITY, DEMO_REGION
@@ -42,7 +43,10 @@ def read_stored_analysis(
     session: DatabaseSession, analysis: VisionAnalysis
 ) -> AnalysisRead:
     findings = session.scalars(
-        select(Finding).where(Finding.photo_id == analysis.photo_id).order_by(Finding.id)
+        select(Finding)
+        .options(selectinload(Finding.resolution))
+        .where(Finding.photo_id == analysis.photo_id)
+        .order_by(Finding.id)
     ).all()
     return AnalysisRead(
         model=analysis.model,
