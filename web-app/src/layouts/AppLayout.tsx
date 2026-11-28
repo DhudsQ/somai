@@ -27,8 +27,8 @@ const sidebarButton = "flex min-h-11 w-full items-center gap-3 rounded-lg border
 export function Brand() {
   return (
     <div className="flex items-center gap-3">
-      <div className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary text-white">
-        <span className="material-icons app-icon" aria-hidden="true">verified_user</span>
+      <div className="size-10 shrink-0 overflow-hidden rounded-xl border border-line bg-white">
+        <img alt="" className="size-full scale-125" height="40" src="/somai-logo.png" width="40" />
       </div>
       <p className="font-bold tracking-wide">SOMAI</p>
     </div>
