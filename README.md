@@ -59,6 +59,10 @@ npm.cmd run build
 
 Las pruebas de integración usan SQLite temporal y sustituyen la llamada a Gemini cuando comprueban la persistencia y revisión de un análisis. Para verificar el proveedor, inicia el servicio con las credenciales válidas, sube una fotografía autorizada y ejecuta **Analizar con Gemini**.
 
+## Registro de errores
+
+Los fallos de la API y de Gemini se guardan en `log/AAAA-MM-DD/`, un archivo `.json` por error, con fecha y hora en UTC. `reason` identifica el motivo y `provider_status` muestra el código de Gemini cuando está disponible. Los errores internos incluyen las ubicaciones del código donde ocurrieron. La carpeta se crea al registrar el primer fallo y está excluida de Git; los archivos no incluyen claves, sesiones ni fotos.
+
 ## Referencias técnicas
 
 - [FastAPI: modular applications](https://fastapi.tiangolo.com/tutorial/bigger-applications/)

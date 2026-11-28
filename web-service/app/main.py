@@ -2,14 +2,20 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from secrets import token_urlsafe
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.exception_handlers import http_exception_handler
+from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
+from starlette.concurrency import run_in_threadpool
+from starlette.exceptions import HTTPException
 from starlette.middleware.sessions import SessionMiddleware
 
 from app.api.v1.routers import auth, findings, health, inspections, photos
-from app.core.config import REPO_DIR, Settings, get_settings
+from app.core.config import API_PREFIX, REPO_DIR, Settings, get_settings
+from app.core.error_logging import record_error
 from app.db.demo import seed_demo_areas
 from app.db.session import Base, create_database_engine
+from app.services.gemini.vision import VisionError
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -29,6 +35,35 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     application = FastAPI(title="SAFECHAMBA API", lifespan=lifespan)
     application.state.settings = settings
+
+    @application.exception_handler(VisionError)
+    def handle_vision_error(request: Request, error: VisionError) -> JSONResponse:
+        message = str(error)
+        record_error(
+            request,
+            error,
+            error.status_code,
+            error.reason,
+            message=message,
+            provider_status=error.provider_status,
+        )
+        return JSONResponse(status_code=error.status_code, content={"detail": message})
+
+    @application.exception_handler(HTTPException)
+    async def handle_http_error(request: Request, error: HTTPException) -> Response:
+        if error.status_code >= 500:
+            await run_in_threadpool(
+                record_error, request, error, error.status_code, "http_server_error"
+            )
+        return await http_exception_handler(request, error)
+
+    @application.exception_handler(Exception)
+    def handle_unexpected_error(request: Request, error: Exception) -> JSONResponse:
+        record_error(request, error, 500, "unexpected_error")
+        return JSONResponse(
+            status_code=500, content={"detail": "Ocurrió un error inesperado en SAFECHAMBA."}
+        )
+
     application.add_middleware(
         SessionMiddleware,
         secret_key=(
@@ -43,7 +78,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
 
     for module in (health, auth, inspections, photos, findings):
-        application.include_router(module.router, prefix="/api")
+        application.include_router(module.router, prefix=API_PREFIX)
 
     frontend = REPO_DIR / "web-app" / "dist"
     if (frontend / "index.html").is_file():

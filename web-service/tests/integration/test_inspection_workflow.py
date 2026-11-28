@@ -1,4 +1,6 @@
+import json
 from contextlib import ExitStack
+from datetime import datetime
 from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -28,6 +30,7 @@ class InspectionWorkflowTests(TestCase):
             _env_file=None,
             database_path=self.directory / "db.sqlite3",
             image_dir=self.directory / "images",
+            log_dir=self.directory / "log",
             demo_email=TEST_EMAIL,
             demo_password_hash=PasswordHash.recommended().hash(TEST_PASSWORD),
             session_secret="x" * 32,
@@ -95,6 +98,8 @@ class InspectionWorkflowTests(TestCase):
                 self.assertEqual(normalized.size, (20, 10))
                 self.assertFalse(normalized.getexif())
 
+        self.assertFalse(self.settings.log_dir.exists())
+
     def test_gemini_access_denial_keeps_photo_available(self) -> None:
         self.settings.gemini_api_key = SecretStr("test-only-key")
         self.login(self.client)
@@ -125,6 +130,42 @@ class InspectionWorkflowTests(TestCase):
         analysis = self.client.get(f"{path}/analysis")
         self.assertEqual(analysis.status_code, 200)
         self.assertIsNone(analysis.json())
+
+        entries = []
+        for file in self.settings.log_dir.glob("*/*.json"):
+            entry = json.loads(file.read_text(encoding="utf-8"))
+            timestamp = datetime.fromisoformat(entry["timestamp"])
+            self.assertEqual(file.parent.name, timestamp.date().isoformat())
+            self.assertEqual(timestamp.utcoffset().total_seconds(), 0)
+            self.assertEqual(entry["route"], "/api/photos/{photo_id}/analyze")
+            self.assertEqual(entry["method"], "POST")
+            self.assertEqual(entry["status_code"], 503)
+            self.assertEqual(entry["provider_status"], 403)
+            self.assertEqual(entry["cause_type"], "ClientError")
+            entries.append(entry["reason"])
+        self.assertCountEqual(entries, ["gemini_free_tier_unavailable", "gemini_access_denied"])
+
+    def test_unexpected_error_logs_code_location_without_sensitive_text(self) -> None:
+        with TestClient(create_app(self.settings), raise_server_exceptions=False) as client:
+            self.login(client)
+            with patch(
+                "app.api.v1.routers.inspections.select",
+                side_effect=RuntimeError("private exception text"),
+            ):
+                response = client.get("/api/inspections/catalog")
+
+        self.assertEqual(response.status_code, 500)
+        self.assertNotIn("private exception text", response.text)
+        file, = self.settings.log_dir.glob("*/*.json")
+        content = file.read_text(encoding="utf-8")
+        self.assertNotIn("private exception text", content)
+        entry = json.loads(content)
+        self.assertEqual(entry["reason"], "unexpected_error")
+        self.assertEqual(entry["exception_type"], "RuntimeError")
+        self.assertEqual(entry["route"], "/api/inspections/catalog")
+        self.assertTrue(
+            any(frame["function"] == "read_catalog" for frame in entry["traceback"])
+        )
 
     def test_analysis_retry_and_human_review(self) -> None:
         self.login(self.client)

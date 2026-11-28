@@ -24,6 +24,7 @@ coverage/
 *.sqlite3
 
 # Generated and uploaded files
+/log/
 /data/processed/*
 !/data/processed/.gitkeep
 /storage/images/*

@@ -6,6 +6,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 SERVICE_DIR = Path(__file__).resolve().parents[2]
 REPO_DIR = SERVICE_DIR.parent
+API_PREFIX = "/api"
 
 
 class Settings(BaseSettings):
@@ -17,6 +18,7 @@ class Settings(BaseSettings):
 
     database_path: Path = REPO_DIR / "storage" / "safechamba.sqlite3"
     image_dir: Path = REPO_DIR / "storage" / "images"
+    log_dir: Path = REPO_DIR / "log"
     demo_email: str | None = None
     demo_password_hash: SecretStr | None = None
     session_secret: SecretStr | None = None

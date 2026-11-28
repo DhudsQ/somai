@@ -88,12 +88,7 @@ def analyze_photo(
     # Release the read transaction before waiting on the external provider.
     session.rollback()
     settings = request.app.state.settings
-    try:
-        result = vision.analyze_photo(settings, image_file(request, photo_id).read_bytes(), context)
-    except vision.VisionUnavailable as error:
-        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(error)) from error
-    except vision.VisionError as error:
-        raise HTTPException(error.status_code, str(error)) from error
+    result = vision.analyze_photo(settings, image_file(request, photo_id).read_bytes(), context)
 
     # Claim the result and create its drafts atomically, even after concurrent retries.
     claimed_photo = session.scalar(
