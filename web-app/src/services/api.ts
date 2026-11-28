@@ -11,7 +11,7 @@ export class ApiError extends Error {
 export function errorMessage(error: unknown): string {
   return error instanceof ApiError
     ? error.message
-    : "No pudimos conectar con SAFECHAMBA. Intenta nuevamente.";
+    : "No pudimos conectar con SOMAI. Intenta nuevamente.";
 }
 
 export async function request<T>(path: string, options: RequestInit = {}): Promise<T> {

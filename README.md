@@ -1,10 +1,10 @@
-# SAFECHAMBA
+# SOMAI
 
 De la evidencia a la prevención. Copiloto web de inspecciones SST para almacenes.
 
 ## Estado del MVP
 
-Este primer incremento permite acceder con una cuenta SOMA de demostración, guardar una inspección seleccionando su área, subir evidencias JPEG, PNG o HEIC, y revisar borradores generados mediante Structured Outputs. Los recuadros se muestran sobre el mismo JPEG orientado que recibe Gemini. Confirmar o descartar un hallazgo no altera la sugerencia original.
+Este primer incremento permite acceder con una cuenta SOMAI de demostración, guardar una inspección seleccionando su área, subir evidencias JPEG, PNG o HEIC, y revisar borradores generados mediante Structured Outputs. Los recuadros se muestran sobre el mismo JPEG orientado que recibe Gemini. Confirmar o descartar un hallazgo no altera la sugerencia original.
 
 La integración de visión usa Gemini Developer API. Requiere credenciales y un modelo habilitado; las pruebas locales no validan el acceso a un proveedor real. Aún faltan las consultas MTPE mediante Function Calling, RAG con el manual IPERC, las acciones correctivas, la comparación de evidencias y el cierre.
 

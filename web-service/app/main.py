@@ -33,7 +33,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         finally:
             engine.dispose()
 
-    application = FastAPI(title="SAFECHAMBA API", lifespan=lifespan)
+    application = FastAPI(title="SOMAI API", lifespan=lifespan)
     application.state.settings = settings
 
     @application.exception_handler(VisionError)
@@ -61,7 +61,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def handle_unexpected_error(request: Request, error: Exception) -> JSONResponse:
         record_error(request, error, 500, "unexpected_error")
         return JSONResponse(
-            status_code=500, content={"detail": "Ocurrió un error inesperado en SAFECHAMBA."}
+            status_code=500, content={"detail": "Ocurrió un error inesperado en SOMAI."}
         )
 
     application.add_middleware(

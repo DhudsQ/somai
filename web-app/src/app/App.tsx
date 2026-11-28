@@ -70,7 +70,7 @@ export function App() {
           <div className="flex items-center gap-3">
             <span className="material-icons app-icon text-emerald-300" aria-hidden="true">verified_user</span>
             <div>
-              <p className="font-bold tracking-wide">SAFECHAMBA</p>
+              <p className="font-bold tracking-wide">SOMAI</p>
               <p className="text-xs text-slate-300">De la evidencia a la prevención</p>
             </div>
           </div>
@@ -94,7 +94,7 @@ export function App() {
           <InspectionWorkspace />
         ) : (
           <section className="panel mx-auto mt-8 max-w-md space-y-4">
-            <h1 className="text-2xl font-bold">Acceso SOMA</h1>
+            <h1 className="text-2xl font-bold">Acceso SOMAI</h1>
             <p className="text-sm text-slate-600">Ingresa con la cuenta de demostración.</p>
             <form className="grid gap-4" onSubmit={signIn}>
               <label className="field">
