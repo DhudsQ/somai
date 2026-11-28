@@ -1,0 +1,60 @@
+@import "tailwindcss";
+
+@theme {
+  --color-ink: #112b3a;
+  --color-accent: #28728c;
+  --font-sans: Inter, ui-sans-serif, system-ui, sans-serif;
+}
+
+@layer base {
+  body {
+    @apply min-w-72 bg-slate-50 font-sans text-ink;
+  }
+
+  button,
+  input,
+  select,
+  textarea {
+    @apply focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent;
+  }
+
+  button:enabled {
+    cursor: pointer;
+  }
+
+  button:disabled {
+    @apply opacity-60;
+  }
+
+  input:not([type="file"], [type="checkbox"]),
+  select,
+  textarea {
+    @apply w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-normal;
+  }
+}
+
+@layer components {
+  .panel {
+    @apply rounded-xl border border-slate-200 bg-white p-4 sm:p-6;
+  }
+
+  .field {
+    @apply grid gap-1.5 text-sm font-semibold;
+  }
+
+  .button {
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold;
+  }
+
+  .button-primary {
+    @apply border-accent bg-accent text-white hover:bg-ink;
+  }
+
+  .error-message {
+    @apply rounded-lg bg-red-50 p-3 text-sm text-red-800;
+  }
+
+  .app-icon {
+    @apply inline-block h-6 w-6 shrink-0 overflow-hidden leading-6;
+  }
+}

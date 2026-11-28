@@ -1,0 +1,99 @@
+import { useState } from "react";
+import type { FormEvent } from "react";
+import { errorMessage, request } from "../../services/api";
+import { categoryLabels } from "./types";
+import type { Finding, HazardDetails } from "./types";
+
+interface FindingReviewProps {
+  finding: Finding;
+  onReview: (finding: Finding) => void;
+}
+
+export function FindingReview({ finding, onReview }: FindingReviewProps) {
+  const { suggestion, review, status } = finding;
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function saveDecision(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const submitter = (event.nativeEvent as SubmitEvent).submitter;
+    if (!(submitter instanceof HTMLButtonElement)) return;
+    const values = new FormData(event.currentTarget);
+    const details: HazardDetails = {
+      title: String(values.get("title")),
+      observation: String(values.get("observation")),
+      inference: String(values.get("inference")),
+      category: values.get("category") as HazardDetails["category"],
+      box_2d: values.has("keepBox") ? suggestion.box_2d : null,
+    };
+
+    setBusy(true);
+    setError("");
+    try {
+      const updated = await request<Finding>(`/findings/${finding.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ decision: submitter.value, details }),
+      });
+      onReview(updated);
+    } catch (error) {
+      setError(errorMessage(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (status !== "DRAFT") {
+    const details = review ?? suggestion;
+    return (
+      <div className="space-y-2 rounded-xl bg-slate-50 p-4 text-sm">
+        <p className="font-semibold">{status === "OPEN" ? "Confirmado por el especialista" : "Descartado"}</p>
+        <dl className="grid gap-1">
+          <dt className="font-semibold">Observación</dt>
+          <dd>{details.observation}</dd>
+          <dt className="font-semibold">Interpretación</dt>
+          <dd>{details.inference}</dd>
+        </dl>
+      </div>
+    );
+  }
+
+  return (
+    <form className="grid gap-3 rounded-xl bg-slate-50 p-4" onSubmit={saveDecision}>
+      <p className="text-sm text-slate-600">Sugerencia de Gemini pendiente de revisión.</p>
+      <label className="field">
+        Título
+        <input name="title" defaultValue={suggestion.title} required maxLength={300} />
+      </label>
+      <label className="field">
+        Categoría
+        <select name="category" defaultValue={suggestion.category}>
+          {Object.entries(categoryLabels).map(([value, label]) => (
+            <option value={value} key={value}>{label}</option>
+          ))}
+        </select>
+      </label>
+      <label className="field">
+        Observación visible
+        <textarea name="observation" defaultValue={suggestion.observation} required maxLength={300} rows={2} />
+      </label>
+      <label className="field">
+        Interpretación preliminar
+        <textarea name="inference" defaultValue={suggestion.inference} required maxLength={300} rows={2} />
+      </label>
+      {suggestion.possible_consequences.length > 0 && (
+        <p className="text-sm"><strong>Posibles consecuencias: </strong>{suggestion.possible_consequences.join("; ")}</p>
+      )}
+      {suggestion.box_2d && (
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" name="keepBox" defaultChecked />
+          Conservar el recuadro sugerido
+        </label>
+      )}
+      {error && <p className="error-message" role="alert">{error}</p>}
+      <div className="flex flex-wrap gap-2">
+        <button className="button button-primary" disabled={busy} type="submit" value="confirm">Confirmar hallazgo</button>
+        <button className="button" disabled={busy} type="submit" value="dismiss">Descartar</button>
+      </div>
+    </form>
+  );
+}
